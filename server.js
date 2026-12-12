@@ -1146,7 +1146,14 @@ const handler = async (req, res) => {
   try { await prepare(); }
   catch (e) {
     console.error(e);
-    return send(res, 503, 'Database not reachable: ' + (e && e.message || e), 'text/plain; charset=utf-8');
+    // where it tried to connect, never the password: helps spot an outdated DATABASE_URL
+    let where = '';
+    try {
+      const u = new URL((process.env.DATABASE_URL || '').trim());
+      where = '\nTried: ' + decodeURIComponent(u.username) + ' @ ' + u.hostname + ':' + (u.port || '5432') +
+        (process.env.VERCEL_GIT_COMMIT_SHA ? '\nDeployment: ' + process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : '');
+    } catch (x) {}
+    return send(res, 503, 'Database not reachable: ' + (e && e.message || e) + where, 'text/plain; charset=utf-8');
   }
   return handleRequest(req, res);
 };
