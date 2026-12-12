@@ -1173,6 +1173,12 @@ function lanAddresses() {
 
 if (require.main === module) {
   const BIND = process.env.BIND || '0.0.0.0';
+  const stamp = () => new Date().toISOString();
+  /* A failed background job (camera poll, terminal sync, a dropped database
+     call) is logged and the server keeps running. A truly unexpected error
+     ends the process so tools\supervise.ps1 starts a clean one within seconds. */
+  process.on('unhandledRejection', (e) => console.error(stamp() + '  background error: ' + (e && e.stack || e)));
+  process.on('uncaughtException', (e) => { console.error(stamp() + '  fatal error, restarting: ' + (e && e.stack || e)); process.exit(1); });
   prepare().then(async () => {
     if (startError) throw startError;
     const server = http.createServer(handler);
@@ -1191,6 +1197,7 @@ if (require.main === module) {
       console.log('  Terminals        : ZKTeco push -> http://<this-server>:' + PORT + '/iclock/   ·   webhook -> /hook/attendance/<token>');
       const ff = streams.ffmpeg();
       console.log('  Live video       : ' + (ff ? 'FFmpeg ' + ff.version + ' (full-motion H.264 / H.265)' : 'FFmpeg not found: MJPEG and still pictures (put ffmpeg.exe in tools\\ffmpeg\\ or set SOP_FFMPEG)'));
+      console.log('  Started          : ' + new Date().toString());
       console.log('  Stop             : Ctrl + C');
       setInterval(autoSync, 60e3).unref();
       setTimeout(cameraListeners, 3000).unref();
