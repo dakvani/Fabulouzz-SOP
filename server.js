@@ -112,11 +112,13 @@ const cookieToken = (req) => {
   const m = new RegExp('(?:^|;\\s*)' + COOKIE + '=([A-Za-z0-9_-]{20,})').exec(String(req.headers.cookie || ''));
   return m ? m[1] : '';
 };
-const secureFlag = (req) => (req.headers['x-forwarded-proto'] === 'https' || HOSTED) ? '; Secure' : '';
+// behind Cloudflare (a tunnel to this PC) visitors arrive from 127.0.0.1 but carry Cloudflare's headers
+const viaProxy = (req) => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for'] || req.headers['x-forwarded-proto']);
+const secureFlag = (req) => (req.headers['x-forwarded-proto'] === 'https' || /https/.test(String(req.headers['cf-visitor'] || '')) || HOSTED) ? '; Secure' : '';
 const setCookie = (req, token) => COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (14 * 86400) + secureFlag(req);
 const clearCookie = (req) => COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' + secureFlag(req);
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
-const isLoopback = (req) => !req.headers['x-forwarded-for'] && /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || '');
+const clientIp = (req) => String(req.headers['cf-connecting-ip'] || '').trim() || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+const isLoopback = (req) => !viaProxy(req) && /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || '');
 
 /* sign-in throttling: per IP, in memory */
 const failures = new Map();
@@ -864,6 +866,9 @@ async function deviceEndpoint(req, res, url, p) {
   const text = (body, code = 200) => send(res, code, body, 'text/plain; charset=utf-8', { 'cache-control': 'no-store' });
   /* ZKTeco ADMS push protocol */
   if (p.startsWith('/iclock/')) {
+    // ADMS identifies a terminal by serial number only: accept it on the office network, never through
+    // a public proxy or tunnel (Cloudflare), where anyone who learned a serial number could post punches
+    if (viaProxy(req)) return text('Not available through the public address', 403);
     const sn = String(url.searchParams.get('SN') || '').trim();
     const hit = sn ? await findDevice(d => d.protocol === 'zk_adms' && d.serial_no === sn) : null;
     const raw = req.method === 'POST' ? await readRaw(req, 5e6) : '';
