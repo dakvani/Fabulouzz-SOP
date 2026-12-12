@@ -10,6 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+// started directly (start.bat / node server.js): sop\.env may point this PC at the shared Supabase database
+if (require.main === module) require('./lib/envfile').loadEnvFile();
 const { openStorage } = require('./lib/store');
 const { createPlatform, tempPassword, PERMS, ROLE_LABEL, COMPANY_TABLES } = require('./lib/platform');
 const { DbError, uid } = require('./lib/store/repo');

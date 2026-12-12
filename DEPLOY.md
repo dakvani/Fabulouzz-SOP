@@ -51,6 +51,27 @@ Without `DATABASE_URL`, a hosted copy refuses to start: there is no disk on Verc
 Setup through the browser is switched off when hosted, unless you set `SOP_SETUP_TOKEN` and open
 `/setup?token=<that value>`.
 
+## One database for this PC and the hosted copy
+
+To have this PC and the website show the same data, both use the Supabase database:
+
+1. Stop SOP on this PC.
+2. Copy `.env.example` to `.env` and fill in `DATABASE_URL` (the same value as on Vercel).
+3. Copy what is on this PC into Supabase, once:
+
+   ```bat
+   node tools\copy-to-postgres.js --replace
+   ```
+
+   It copies every company, user (passwords kept) and row, then checks the row counts.
+   `--replace` overwrites what the hosted copy already holds, such as its first admin.
+   The files in `data\` are only read; keep them as a backup.
+4. Start SOP again (`start.bat`). It now reads `.env` and works on Supabase: whatever is
+   entered here shows on the website, and the other way round.
+
+Cameras, face terminals and the intercom keep working on this PC, since they need the office
+network; their records are stored in Supabase like everything else.
+
 ## Moving Phase 1 data to a hosted install
 
 Run the import with `DATABASE_URL` set, and the company is created on the server:
