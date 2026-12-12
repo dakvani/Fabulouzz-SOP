@@ -1,0 +1,30 @@
+﻿/* Dahua Face Terminal tokens. Source of truth: webroot/dahua-ds.css */
+:root{
+  /* ink & neutrals */
+  --dh-black:#000000;            /* canvas on the device, primary ink on light */
+  --dh-ink:#272727;              /* raised surface on dark, text on light */
+  --dh-ash:#a6adb4;              /* body copy, labels */
+  --dh-slate:#808e9d;            /* hairlines, outlines */
+  --dh-slate-2:#8f8f8f;          /* secondary hairline */
+  --dh-stone:#dcdcdc;            /* dividers on light */
+  --dh-sky:#f0f2f5;              /* soft surface on light */
+  --dh-paper:#ffffff; --dh-paper-2:#fafafa;
+  /* chroma â€” ranked, never compete */
+  --dh-cyan:#2ab5fc;             /* PRIMARY action / focus (log-in) */
+  --dh-blue:#1890ff;             /* links, selected nav, outlines */
+  --dh-blue-strong:#1c79f4; --dh-blue-deep:#0c5acf; --dh-blue-soft:#81b6fc;
+  --dh-orange:#fcac15;           /* home-page primary action, warnings */
+  --dh-green:#52c41a;            /* verified / success */
+  --dh-red:#f5222d;              /* denied / error */
+  --dh-gradient:linear-gradient(rgb(75,45,255),rgb(72,59,255) 20%,rgb(67,78,255) 40%,rgb(60,105,254) 60%,rgb(53,135,254) 80%,rgb(51,141,254)); /* atmosphere only */
+  /* type */
+  --dh-font:-apple-system,ui-sans-serif,system-ui,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --dh-t-cap:12px; --dh-t-label:14px; --dh-t-body:15px; --dh-t-sub:16px; --dh-t-h3:20px; --dh-t-h2:28px; --dh-t-h1:34px;
+  /* space: 2px module */
+  --dh-s1:2px; --dh-s2:4px; --dh-s3:6px; --dh-s4:8px; --dh-s5:10px; --dh-s6:12px; --dh-s7:14px; --dh-s8:16px; --dh-s10:20px; --dh-s14:28px; --dh-s24:48px;
+  /* shape */
+  --dh-r-card:4px; --dh-r-card-menu:3px; --dh-r-ctl:8px; --dh-r-pill:25px;
+  --dh-line:rgba(128,142,157,.28);           /* slate at hairline strength */
+  --dh-surface:rgba(39,39,39,.92);            /* ink-black-2 as dark card */
+  --dh-overlay:rgba(0,0,0,.06) 0 0 0 1px, rgba(0,0,0,.18) 0 18px 50px 0;  /* transient overlays only */
+}

@@ -1,0 +1,20 @@
+{
+  "name": "fabulouzz-sop",
+  "version": "3.1.0",
+  "private": true,
+  "description": "SOP - Standard of Operation. Multi-company ERP by Fabulouzz Technologies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/store-test.js && node test/store-test.js pglite && node test/api-test.js && node test/api-test.js pglite && node test/modules-test.js && node test/modules-test.js pglite && node test/security-test.js && node test/security-test.js pglite && node test/migrate-test.js && node test/migrate-test.js pglite && node test/intercom-test.js",
+    "schema": "node tools/print-schema.js",
+    "import-phase1": "node tools/import-phase1.js"
+  },
+  "engines": { "node": ">=22.5" },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17"
+  }
+}

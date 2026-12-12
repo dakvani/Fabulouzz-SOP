@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 502 170" role="img" aria-label="sop — a Fabulouzz Product">
+  <title>sop — a Fabulouzz Product</title>
+  <!-- Letterforms follow the fabulouzz wordmark: wide rounded-rectangle strokes,
+       x-height 100, stroke 20, green #27BB36, one accent letter in black. -->
+  <g fill="none" stroke-width="20" stroke-linejoin="round">
+    <!-- s -->
+    <path stroke="#27BB36" d="M136 10H30A20 20 0 0 0 10 30A20 20 0 0 0 30 50H116A20 20 0 0 1 136 70A20 20 0 0 1 116 90H10"/>
+    <!-- o : the accent letter, as the "u" is in fabulouzz -->
+    <rect stroke="#111111" x="182" y="10" width="126" height="80" rx="24"/>
+    <!-- p : bowl plus descender, as the "b" has an ascender -->
+    <rect stroke="#27BB36" x="354" y="10" width="126" height="80" rx="24"/>
+    <path stroke="#27BB36" d="M354 34V156"/>
+  </g>
+  <text x="0" y="156" fill="#27BB36" textLength="318" lengthAdjust="spacing"
+        font-family="'Segoe UI Light','Segoe UI','Helvetica Neue',Arial,sans-serif"
+        font-weight="300" font-size="34">a Fabulouzz Product</text>
+</svg>

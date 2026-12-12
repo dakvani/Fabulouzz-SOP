@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="sop">
+  <title>sop — a Fabulouzz Product</title>
+  <rect width="128" height="128" rx="30" fill="#27BB36"/>
+  <g transform="translate(20 34) scale(.6)" fill="none" stroke-width="22" stroke-linejoin="round">
+    <path stroke="#FFFFFF" d="M136 10H30A20 20 0 0 0 10 30A20 20 0 0 0 30 50H116A20 20 0 0 1 136 70A20 20 0 0 1 116 90H10"/>
+  </g>
+  <rect x="98" y="98" width="14" height="14" rx="4" fill="#111111"/>
+</svg>
