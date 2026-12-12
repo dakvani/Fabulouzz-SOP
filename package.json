@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/store-test.js && node test/store-test.js pglite && node test/api-test.js && node test/api-test.js pglite && node test/modules-test.js && node test/modules-test.js pglite && node test/security-test.js && node test/security-test.js pglite && node test/migrate-test.js && node test/migrate-test.js pglite && node test/intercom-test.js && node test/copy-test.js",
+    "test": "node test/store-test.js && node test/store-test.js pglite && node test/api-test.js && node test/api-test.js pglite && node test/modules-test.js && node test/modules-test.js pglite && node test/security-test.js && node test/security-test.js pglite && node test/migrate-test.js && node test/migrate-test.js pglite && node test/ops-test.js && node test/ops-test.js pglite && node test/intercom-test.js && node test/copy-test.js",
     "schema": "node tools/print-schema.js",
     "import-phase1": "node tools/import-phase1.js",
     "copy-to-postgres": "node tools/copy-to-postgres.js"

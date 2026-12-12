@@ -28,6 +28,7 @@ const intercom = require('./lib/modules/intercom');
 const demo = require('./lib/modules/demo');
 const dataio = require('./lib/dataio');
 const printView = require('./lib/modules/print');
+const portal = require('./lib/modules/portal');
 const { ENTITIES, MODULES } = require('./lib/modules/meta');
 
 const APP = { name: 'SOP', long: 'Standard of Operation', tagline: 'a Fabulouzz Product', by: 'Fabulouzz Technologies', version: '3.1.0' };
@@ -328,9 +329,11 @@ async function api(ctx) {
   const postDoc = async (docId) => accounts.postDoc(db, await db.get('docs', docId), modules.nextNumber);
 
   /* ----- modules: leads, CRM, projects, service, purchase, expenses, accounts, attendance ----- */
-  if (['e', 'r', 'people', 'tna', 'sec'].includes(resource)) {
+  if (['e', 'r', 'people', 'tna', 'sec', 'notify'].includes(resource)) {
     const S = await companySettings(db);
-    const c = { db, user, company: ctx.company, P, S, can, need, audit, userName: user.name || user.email };
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    const proto = (viaProxy(req) && secureFlag(req)) || HOSTED ? 'https' : 'http';
+    const c = { db, user, company: ctx.company, P, S, can, need, audit, userName: user.name || user.email, origin: host ? proto + '://' + host : '' };
     const b = method === 'POST' ? await body() : {};
     return sendJSON(res, await modules.handle(c, seg, method, b, url));
   }
@@ -958,6 +961,12 @@ async function cameraListeners() {
   } catch (e) { console.error('  camera events: ' + e.message); }
 }
 
+function portalHelpers() {
+  return { P, send, sendHTML, sendJSON, redirect, escH, clientIp, secureFlag, companySettings, throttled, noteFailure,
+    clearFailures: (k) => failures.delete(k),
+    readJSON: async (req, limit) => { const raw = await readRaw(req, limit); try { return raw ? JSON.parse(raw) : {}; } catch (e) { throw new DbError('That request could not be read.', 400); } } };
+}
+
 const PUBLIC_PREFIX = ['/brand/'];
 const PUBLIC_EXACT = new Set(['/login', '/logout', '/setup', '/favicon.ico']);
 
@@ -976,7 +985,16 @@ async function handleRequest(req, res) {
     }
     if (p === '/favicon.ico') return redirect(res, '/brand/sop-mark.svg?v=2');
     if (PUBLIC_PREFIX.some(x => p.startsWith(x))) return serveStatic(res, p);
+    if (p === '/doc.css' || p === '/paginate.js') return serveStatic(res, p);   // print pages in the customer portal use them too
     if (p.startsWith('/iclock/') || p.startsWith('/hook/attendance/') || p.startsWith('/hook/camera/')) return await deviceEndpoint(req, res, url, p);
+    /* the customer portal and the wall display sign in their own way (or not at all) */
+    if (p === '/portal' || p.startsWith('/portal/')) {
+      const asset = /^\/portal\/assets\/(portal\.js|portal\.css|sightline\.js|sightline\.css|wall\.js)$/.exec(p);
+      if (asset) return serveStatic(res, '/' + asset[1]);
+      try { return await portal.handle(req, res, url, portalHelpers()); }
+      catch (e) { if (res.headersSent) return res.end(); return sendJSON(res, { error: String(e.message || e) }, e.status || 500); }
+    }
+    if (p.startsWith('/wall/')) return await portal.wall(req, res, url, portalHelpers());
 
     /* first run */
     if (await P.needsSetup()) {
@@ -1112,6 +1130,11 @@ async function handleRequest(req, res) {
       const [, , entity, rid] = p.split('/');
       const html = await printView.render(ctx.db, entity, rid, await companySettings(ctx.db));
       if (!html) return sendHTML(res, '<h1>Not found</h1><p>It may belong to another company - switch company and try again.</p>', 404);
+      // a work order sheet printed to take to the site: the tracker shows it as "printed, not entered" until the visit is entered
+      if (entity === 'work_orders' && rid !== 'blank' && url.searchParams.get('print') === '1' && ctx.access.perms.includes('write')) {
+        const wo = await ctx.db.get('work_orders', rid);
+        if (wo) await ctx.db.update('work_orders', rid, { printed_at: wo.printed_at || new Date().toISOString(), print_count: (Number(wo.print_count) || 0) + 1 });
+      }
       return sendHTML(res, html);
     }
 

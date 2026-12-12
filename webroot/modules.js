@@ -56,6 +56,8 @@ function moduleOf(view) {
   if (view.startsWith('expenses:')) return 'expenses';
   if (view.startsWith('p:')) return 'platform';
   if (view.startsWith('sec:')) return 'security';
+  if (view.startsWith('svc:')) return 'service';
+  if (view.startsWith('proj:')) return 'projects';
   if (['settings', 'team', 'audit', 'data', 'demo'].includes(view)) return 'company';
   return 'home';
 }
@@ -87,6 +89,7 @@ function renderChrome(view) {
     if (ent) current = tabs.find(t => t.entity === ent[1]);
     if (!current && view.startsWith('crm360')) current = tabs.find(t => t.id === 'crm360');
     if (!current && view.startsWith('sec:rules')) current = tabs.find(t => t.id === 'sec:rules');
+    if (!current && view.startsWith('proj:dash')) current = tabs.find(t => t.id === 'proj:dash');
     if (!current && /^(?:rec|enew):(camera_rules|sip_accounts|intercom_calls)/.test(view)) current = tabs.find(t => t.id === (/camera_rules/.test(view) ? 'sec:rules' : 'sec:intercom'));
     if (!current && /^(new|edit):/.test(view)) current = tabs.find(t => t.id === view) || tabs.find(t => t.id === 'docs');
   }
@@ -493,13 +496,18 @@ function actionVisible(name, a, row) {
   const s = row.status || row.stage;
   const rules = {
     leads: { to_project: !['won', 'lost'].includes(s), lost: !['won', 'lost'].includes(s), to_customer: !row.customer_id, to_quotation: s !== 'lost', to_survey: !['won', 'lost'].includes(s) },
-    work_orders: { invoice: ['completed', 'signed'].includes(s) },
+    work_orders: { invoice: ['completed', 'signed', 'closed'].includes(s) && !!row.customer_id, start: ['scheduled', 'on_hold'].includes(s),
+      complete: ['scheduled', 'in_progress', 'on_hold'].includes(s), hold: ['scheduled', 'in_progress'].includes(s), close: ['completed', 'signed'].includes(s),
+      reopen: ['closed', 'cancelled', 'on_hold'].includes(s), follow_up: !['cancelled'].includes(s) },
+    portal_users: { revoke: row.active === '1' },
+    projects: { to_work_order: !!row.customer_id && !['completed', 'cancelled'].includes(s) },
     project_milestones: { invoice: s !== 'invoiced' },
     expenses: { submit: ['draft', 'rejected'].includes(s), approve: ['draft', 'submitted', 'rejected'].includes(s), reject: s === 'submitted', paid: s === 'approved' },
     purchase_orders: { receive: ['draft', 'sent', 'partial'].includes(s), bill: !['billed', 'cancelled'].includes(s) },
     supplier_bills: { pay: ['unpaid', 'partial'].includes(s) },
     activities: { done: s === 'planned' },
-    service_tickets: { to_work_order: !['closed'].includes(s) },
+    service_tickets: { to_work_order: !['closed'].includes(s), take: !['resolved', 'closed'].includes(s) && row.assigned_to !== (S.boot.user.name || S.boot.user.email),
+      resolve: !['resolved', 'closed'].includes(s), close: s !== 'closed', reopen: ['resolved', 'closed'].includes(s) },
     attendance_devices: { sync: row.protocol === 'dahua_http' },
     cameras: { door_open: row.has_door === '1' || row.kind === 'face_terminal', door_close: row.has_door === '1' || row.kind === 'face_terminal',
       settings: row.protocol !== 'webhook', apply_ai: row.protocol !== 'webhook' },
@@ -540,7 +548,7 @@ async function viewRecord(m, name, id, preset) {
     if (!secs.length || f.section) secs.push({ title: f.section || 'Details', fields: [] });
     secs[secs.length - 1].fields.push(f);
   }
-  const acts = id ? (e.actions || []).filter(a => can(a.perm || 'write') && actionVisible(name, a, row)) : [];
+  const acts = id ? (e.actions || []).filter(a => !a.panel && can(a.perm || 'write') && actionVisible(name, a, row)) : [];
   const title = id ? (row.number ? row.number : row.__label) : 'New ' + e.label.toLowerCase();
   m.innerHTML = `<div class="crumb"><a href="#${encodeURIComponent(back || 'e:' + name + ':list')}">${esc(e.plural)}</a></div>
     <h1>${hicon(e.icon)}${esc(title)}${id && (row.status || row.stage) ? ' ' + badge(e.fields.find(f => f.name === (row.status ? 'status' : 'stage')), row.status || row.stage) : ''}</h1>
@@ -685,10 +693,10 @@ async function viewRecord(m, name, id, preset) {
   // module extras
   if (name === 'attendance_devices' && id) deviceHelp($('#extra'), row);
   if (name === 'cameras' && id) cameraPanel($('#extra'), row);
-  if (name === 'work_orders' && id && !['signed', 'invoiced'].includes(row.status)) {
-    $('#extra').innerHTML = `<div class="banner info">${icon('info')} On site: fill in the visit, let the customer representative sign in the <b>Customer signature</b> box
-      (or use <b>Sign full screen</b> on a tablet), then Save. A signed report can be turned into an invoice in one click.</div>`;
-  }
+  if (name === 'work_orders') woFlowPanel($('#extra'), row, id);
+  if (name === 'service_tickets' && id) ticketConversation($('#extra'), row, data.messages || []);
+  if (name === 'projects' && id) projectDisplayPanel($('#extra'), row);
+  if (name === 'portal_users') portalUserHint($('#extra'), row, id);
 
   // related records
   if (id && e.related) {
@@ -730,6 +738,8 @@ async function runAction(name, actId, row) {
         return go(S.view, { nohash: true });
       }
       toast(r.message || 'Done');
+      if (r.secret) { showPortalSecret(r.secret); return go(S.view, { nohash: true }); }
+      if (r.open && r.open.print) { window.open(r.open.print + '?print=1', '_blank'); return; }
       if (r.open && r.open.view) return go(r.open.view);
       if (r.open && r.open.entity) return go('rec:' + r.open.entity + ':' + r.open.id);
       go(S.view, { nohash: true });
@@ -783,6 +793,11 @@ async function moduleRoute(m, view) {
   if (view === 'crm360') { await viewCrmList(m); return true; }
   if (view.startsWith('crm360:')) { await viewCrm360(m, view.slice(7)); return true; }
   if (view === 'leads:due') { await viewFollowups(m); return true; }
+  if (view === 'svc:tracker') { await viewWoTracker(m); return true; }
+  if (view === 'svc:helpdesk') { await viewHelpdesk(m); return true; }
+  if (view === 'svc:blank') { await viewBlankSheet(m); return true; }
+  if (view === 'proj:dash') { await viewProjectDashboards(m); return true; }
+  if (view.startsWith('proj:dash:')) { await viewProjectDashboard(m, view.slice(10)); return true; }
   if (view === 'expenses:summary') { await viewExpenseSummary(m); return true; }
   if (view.startsWith('acc:')) { await viewAccounts(m, view.slice(4)); return true; }
   if (view.startsWith('tna:')) { await viewTna(m, view.slice(4)); return true; }
@@ -943,7 +958,8 @@ async function viewCrm360(m, id) {
     <p class="sub">${esc([c.address1, c.city, c.country].filter(Boolean).join(' · '))}${c.trn ? ' · TRN ' + esc(c.trn) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}${c.email ? ' · ' + esc(c.email) : ''}</p>
     <div class="quick">
       <button data-go="${pre('activities')}">${icon('calendar')}Log activity</button><button data-go="${pre('leads')}">${icon('target')}New lead</button>
-      <button data-go="${pre('service_tickets')}">${icon('ticket')}New ticket</button><button data-go="${pre('work_orders')}">${icon('wrench')}New work order</button>
+      <button data-go="${pre('service_tickets')}">${icon('ticket')}New ticket</button><button data-go="${pre('work_orders', '&source=customer_request')}">${icon('wrench')}Visit request</button>
+      <button data-go="${pre('work_orders', '&source=after_sales&work_type=corrective_maintenance')}">${icon('wrench')}After-sales service</button>
       <button data-go="${pre('contacts')}">${icon('contact')}Add contact</button><button data-go="new:QT">${icon('file')}Quotation</button></div>
     <div class="stats" style="margin-bottom:14px">
       <div class="stat"><span class="si">${icon('receipt')}</span><b>SAR ${short(c.invoiced)}</b><span>Invoiced</span></div>
@@ -961,7 +977,9 @@ async function viewCrm360(m, id) {
       <section class="card c6"><div class="ch"><h2>${icon('kanban')}Projects</h2></div>${mini('projects', d.projects, ['name', 'status', 'progress'])}</section>
       <section class="card c6"><div class="ch"><h2>${icon('wrench')}Work orders</h2></div>${mini('work_orders', d.work_orders, ['work_type', 'status', 'visit_date'])}</section>
       <section class="card c6"><div class="ch"><h2>${icon('ticket')}Service tickets</h2></div>${mini('service_tickets', d.tickets, ['subject', 'status', 'priority'])}</section>
+      <section class="card c12" id="portalcard"></section>
     </div>`;
+  portalCard($('#portalcard', m), c, d.portal_users || []);
   $$('[data-go]', m).forEach(b => b.onclick = () => go(b.dataset.go));
   $$('tr[data-ent]', m).forEach(tr => tr.onclick = () => go('rec:' + tr.dataset.ent + ':' + tr.dataset.id));
   $$('tr[data-doc]', m).forEach(tr => tr.onclick = () => go('edit:' + tr.dataset.doc));

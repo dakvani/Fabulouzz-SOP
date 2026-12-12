@@ -83,8 +83,55 @@ remembers your choice.
 | Sales | **Sales** | quotations, VAT invoices, proforma invoices, receipts, delivery notes, items, glossary |
 | | **CRM** | Customer 360 (sales, balance, leads, projects, tickets, contacts and activities per customer), customers, contacts, activities |
 | | **Leads** | lead board (new → contacted → qualified → site survey → proposal → negotiation → won/lost), follow-ups with a due list. One click turns a lead into a customer, a quotation, a site-survey work order or a project |
-| Operations | **Service** | tickets, and **maintenance work orders**: an A4 site-visit report the technician fills in, signed by the customer representative (signature on screen or on paper). A signed report becomes a VAT invoice with one click (materials plus labour) |
-| | **Projects** | project board with tasks (kanban), milestones (invoice a milestone in one click), work orders, purchases and expenses; progress is worked out from the tasks |
+| Operations | **Service & help desk** | **Work order tracker** (open, overdue, on site, waiting for data entry or a signature, ready to close, closed this month), **maintenance work orders**, the **help desk inbox** and a **blank sheet** to print. See *Work orders* and *Help desk* below |
+| | **Projects** | **Dashboards** (live project display, see below), project board with tasks (kanban), milestones (invoice a milestone in one click), work orders, purchases, expenses and site updates; progress is worked out from the tasks |
+
+### Work orders
+
+A work order needs only the customer **or** a lead (for a prospect's site visit) and where the
+request came from: customer request, lead, project, help desk, customer portal, after-sales,
+contract or warranty. Everything else is filled after the visit. Two ways of working:
+
+* **Paper first.** Print the site visit report, take it to site, the customer signs it, then
+  type it in and tick *Signed on paper* (attach a photo of the signed sheet).
+  SOP stamps when it was printed, and the tracker shows printed sheets that still need data entry.
+* **System first.** Go to site, do the work, enter everything, and let the customer sign on screen,
+  or print the finished report for a signature.
+
+The buttons follow the visit: **Start visit → Work done → (signature) → Close**. You can also use
+**Put on hold**, **Reopen**, **Schedule follow-up visit** and **Create invoice**. A work order closes only once the work performed is
+entered and it is signed. Closing a work order that came from a ticket resolves the ticket.
+**Blank sheet** prints an empty, unnumbered form for walk-in visits.
+
+### Help desk
+
+One inbox for IT support, field service and sales requests. Tickets carry a queue, a service-level
+deadline to reply and to resolve (urgent 1 h / 8 h, high 4 h / 24 h, normal 8 h / 72 h,
+low 24 h / 120 h, changeable in Settings as `sla_respond_<priority>` and `sla_resolve_<priority>`),
+and a conversation. Public replies go to the customer. **Internal notes** never leave SOP.
+A ticket turns into a work order in one click. New tickets, portal messages and assignments ring
+the **bell** at the top (with a desktop notification if allowed).
+
+### Customer portal
+
+Under **CRM → Portal access** (or the Portal card on Customer 360) staff choose who at a customer
+may sign in, and what they may see: tickets, projects, documents, payments. **Send access**
+makes a one-time password that the person must change at first sign-in. **Revoke** signs them
+out everywhere. The portal is at `/portal/<company>/` and shows only that customer's
+records: overview, help desk (IT, service, site visit and quotation requests, which become leads),
+projects with their live dashboard, site visits with the signed reports, documents and payments.
+
+### Project dashboards
+
+**Projects → Dashboards** is the live display of each running project: progress against plan,
+health, S-curve, burn-down, timeline, milestones, ongoing works, safety index, site weather,
+activity feed, money (staff only) and more. Choose the widgets and one of five themes for each
+project. **Full screen** and **Rotate on wall** run it on a monitor. Switching on **Wall display**
+gives a private link that a client's screen can open without signing in; it never shows money or
+internal updates, and **New link** retires the old one. **Report** prints an A4 status report.
+
+Projects from Fabulouzz SightLine come in with
+`node tools/import-sightline.js --company <slug> [--create-customers] [--dry-run]`.
 | Finance | **Purchase** | suppliers, purchase orders (print, receive, turn into a bill), supplier bills, supplier payments |
 | | **Expenses** | expense claims with receipts, submit → approve / reject → paid, summary by category and project |
 | | **Accounts** | chart of accounts, journal entries, trial balance, profit & loss, balance sheet, ledger, VAT return, receivables and payables by age. Invoices, receipts, bills, payments and approved expenses post themselves |
@@ -259,7 +306,9 @@ The tests run the storage layer, the full HTTP API and every module flow against
 and PostgreSQL. The module flow covers lead to project, work order to invoice, purchase to bill
 to payment, expenses, the accounts reports and attendance punches. The security test covers
 camera events, face-ID attendance, door rules, demo data load and removal, and an export loaded
-into another company, including a SQLite export loaded into PostgreSQL.
+into another company, including a SQLite export loaded into PostgreSQL. The operations test
+covers both work order flows and their close rules, the help desk, the customer portal (sign-in,
+one customer never seeing another's records) and the project dashboards and wall display.
 PostgreSQL is provided by PGlite, an in-process engine, so no server is needed.
 
 ## Folder map
