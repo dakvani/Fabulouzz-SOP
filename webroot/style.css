@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 /* SOP · a Fabulouzz Product — "liquid glass" theme
    Layers of frosted, translucent surfaces over a soft green-lit canvas.
    Every panel uses the same three glass recipes (--glass, --glass-strong, --glass-dark). */
@@ -594,6 +595,7 @@ button.stat{text-align:left;cursor:pointer;font:inherit}
 .topin .bell:hover{background:rgba(17,40,22,.12)}
 .bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--red);color:#fff;font-size:10.5px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
 .bellp{position:absolute;right:0;top:44px;width:360px;max-width:calc(100vw - 30px);border-radius:16px;z-index:60;padding:6px 0;max-height:70vh;display:flex;flex-direction:column}
+.bellp[hidden]{display:none}
 .bellp .bh{display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
 .bellp .bl{overflow:auto}
 .lnk{border:0;background:none;color:var(--brand-d);cursor:pointer;font:inherit;font-size:12.5px;padding:0}
