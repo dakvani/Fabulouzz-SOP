@@ -94,6 +94,18 @@ server.listen(0, '127.0.0.1', async () => {
     ok(await a.post('/api/e/work_orders/' + wo2.id + '/do/close'), 'close system-first');
     ok(await a.post('/api/e/work_orders/' + wo2.id + '/do/reopen'), 'reopen');
     assert.strictEqual(ok(await a.get('/api/e/work_orders/' + wo2.id), 'wo2').row.status, 'signed', 'reopened to where it was');
+    // numbered blank sheet: a real number, today's date and the time of issue, no customer until it is entered
+    const ns = ok(await a.post('/api/r/wo-sheet'), 'numbered sheet');
+    assert.ok(/^WO\/\d\d\/\d{4}$/.test(ns.number), 'number reserved ' + ns.number);
+    const nsp = (await a.get('/print/work_orders/' + ns.id + '?print=1')).data;
+    assert.ok(nsp.includes(ns.number) && nsp.includes('Issued') && /\d\d:\d\d/.test(nsp), 'number, date and time printed');
+    assert.ok(!nsp.includes('Corrective maintenance') && !nsp.includes('Walk-in'), 'the rest prints as boxes to write in');
+    t = ok(await a.get('/api/r/wo-tracker'), 'tracker');
+    assert.ok(t.open.some(x => x.id === ns.id && /customer not entered/.test(x.party)), 'listed in the tracker');
+    assert.strictEqual((await a.post('/api/e/work_orders/' + ns.id + '/do/complete')).status, 400, 'customer needed before work done');
+    assert.strictEqual((await a.post('/api/e/work_orders', { source: 'customer_request' })).status, 400, 'other orders still need a customer');
+    ok(await a.post('/api/e/work_orders', { id: ns.id, customer_id: cust.id, work_performed: 'Reset NVR', signed_on_paper: true }), 'enter the sheet');
+    assert.strictEqual(ok(await a.get('/api/e/work_orders/' + ns.id), 'ns').row.status, 'signed');
     const blank = await a.get('/print/work_orders/blank');
     assert.ok(blank.status === 200 && blank.data.includes('MAINTENANCE WORK ORDER'), 'blank sheet');
 

@@ -101,7 +101,7 @@ contract or warranty. Everything else is filled after the visit. Two ways of wor
 The buttons follow the visit: **Start visit → Work done → (signature) → Close**. You can also use
 **Put on hold**, **Reopen**, **Schedule follow-up visit** and **Create invoice**. A work order closes only once the work performed is
 entered and it is signed. Closing a work order that came from a ticket resolves the ticket.
-**Blank sheet** prints an empty, unnumbered form for walk-in visits.
+**Blank sheet → Print numbered sheet** is for a walk-in or call-out with no work order yet: it reserves the next work order number and prints it with the date and time of issue. The team fills in the rest on site, and the office enters the customer and the sheet under that number (the tracker lists it as *customer not entered yet*). **Print without a number** is for when SOP cannot be reached.
 
 ### Help desk
 

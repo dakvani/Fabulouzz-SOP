@@ -98,18 +98,36 @@ async function viewWoTracker(m) {
     $$('#wol tr[data-id]').forEach(tr => tr.onclick = () => go('rec:work_orders:' + tr.dataset.id));
   };
   $$('[data-f]', m).forEach(b => b.onclick = () => { S.woFilter = b.dataset.f; draw(); });
-  $('#blank').onclick = () => window.open('/print/work_orders/blank?print=1', '_blank');
+  $('#blank').onclick = printNumberedSheet;
   if ($('#nwo')) $('#nwo').onclick = () => go('enew:work_orders|__back=svc%3Atracker');
   draw();
 }
 
 async function viewBlankSheet(m) {
+  const w = can('write');
   m.innerHTML = `<div class="pagehead"><div><h1>${hicon('print')}Blank work order sheet</h1>
-    <p class="sub">For a visit that has no work order yet (a walk-in request, an emergency call-out). The team fills in every box on site;
-    back at the office, create the work order and enter the sheet, tick <b>Customer signed the printed sheet</b>, and attach a photo of it.</p></div></div>
-    <div class="row"><button class="btn gold" id="pb" data-icon="print">Print blank sheet</button>${can('write') ? `<button class="btn alt" id="nw" data-icon="plus">Enter a filled sheet</button>` : ''}</div>`;
+    <p class="sub">For a visit that has no work order yet (a walk-in request, an emergency call-out).
+    ${w ? `<b>Print numbered sheet</b> reserves the next work order number and prints it with today's date and the time of issue; the team fills
+    in the rest on site. Back at the office, open that number from the tracker (<i>Walk-in</i> orders waiting for entry), enter the customer and the sheet,
+    tick <b>Customer signed the printed sheet</b>, and attach a photo of it.` : 'The team fills in every box on site.'}</p></div></div>
+    <div class="row">${w ? `<button class="btn gold" id="pn" data-icon="print">Print numbered sheet</button>` : ''}
+      <button class="btn ${w ? 'alt' : 'gold'}" id="pb" data-icon="print">Print without a number</button>
+      ${w ? `<button class="btn alt" id="nw" data-icon="plus">Enter a sheet that has no number</button>` : ''}</div>
+    ${w ? `<p class="sub" style="margin-top:10px">Use the unnumbered sheet only when SOP can't be reached, for example with no internet; it gets its number when you enter it.</p>` : ''}`;
+  if ($('#pn')) $('#pn').onclick = printNumberedSheet;
   $('#pb').onclick = () => window.open('/print/work_orders/blank?print=1', '_blank');
   if ($('#nw')) $('#nw').onclick = () => go('enew:work_orders|status=completed&report_mode=print_first&signed_on_paper=1&__back=svc%3Atracker');
+}
+
+// reserves the next work order number and opens its sheet (the tab is opened first so the browser doesn't block it)
+async function printNumberedSheet() {
+  if (!can('write')) return window.open('/print/work_orders/blank?print=1', '_blank');
+  const tab = window.open('about:blank', '_blank');
+  try {
+    const r = await post('r/wo-sheet', {});
+    if (tab) tab.location = '/print/work_orders/' + r.id + '?print=1'; else window.open('/print/work_orders/' + r.id + '?print=1', '_blank');
+    toast('Work order ' + r.number + ' reserved for this sheet');
+  } catch (e) { if (tab) tab.close(); toast(e.message || 'Could not reserve a number', true); }
 }
 
 /* ---------------- help desk ---------------- */
