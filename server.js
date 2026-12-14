@@ -29,6 +29,14 @@ const demo = require('./lib/modules/demo');
 const dataio = require('./lib/dataio');
 const printView = require('./lib/modules/print');
 const portal = require('./lib/modules/portal');
+const outreach = require('./lib/modules/outreach');
+/* the customer's portal reply on a quotation is kept when staff save the document from an editor opened earlier */
+function keepPortalReply(extra, existing) {
+  if (!existing || extra.portal_response) return extra;
+  let ex = {}; try { ex = typeof existing.extra_json === 'string' ? JSON.parse(existing.extra_json || '{}') : (existing.extra_json || {}); } catch (e) {}
+  for (const k of ['portal_response', 'portal_history', 'ticket_id', 'lead_id']) if (ex[k] !== undefined && extra[k] === undefined) extra[k] = ex[k];
+  return extra;
+}
 const { ENTITIES, MODULES } = require('./lib/modules/meta');
 
 const APP = { name: 'SOP', long: 'Standard of Operation', tagline: 'a Fabulouzz Product', by: 'Fabulouzz Technologies', version: '3.1.0' };
@@ -398,6 +406,21 @@ async function api(ctx) {
     return sendBackup(res, ctx.company);
   }
 
+  /* email set-up: is mail configured on this server, and a test message to the support mailbox */
+  if (resource === 'mail') {
+    need('settings');
+    const cfg = require('./lib/mailer').configured();
+    if (method === 'GET') return sendJSON(res, { configured: !!cfg, via: cfg ? cfg.via : null, from: cfg ? cfg.from : '' });
+    if (method === 'POST' && id === 'test') {
+      const S = await companySettings(db);
+      const mailer = require('./lib/mailer');
+      const to = (await body()).to || outreach.supportAddr(S);
+      const r = await mailer.send(db, { to, kind: 'test', by: user.name || user.email, fromName: (S.company_en || 'SOP') + ' Support', subject: 'SOP test email · ' + (S.company_en || ''),
+        html: mailer.layout(S, { title: 'Email works', intro: 'This is a test message from SOP. Ticket, quotation and invoice emails will be sent the same way.' }) });
+      return sendJSON(res, { status: r.status, error: r.error, to: r.to_addr });
+    }
+  }
+
   if (resource === 'settings') {
     if (method === 'GET') {
       need('read');
@@ -571,7 +594,7 @@ async function api(ctx) {
         discount_pct: b.discount_pct || '0',
         notes: b.notes || '', terms: b.terms === undefined ? '' : b.terms,
         status: b.status || 'draft',
-        extra_json: b.extra || {},
+        extra_json: keepPortalReply(b.extra || {}, existing),
         created_by: existing ? undefined : (user.name || user.email),
         created_at: existing ? existing.created_at : now(),
         updated_at: now(),
@@ -588,6 +611,12 @@ async function api(ctx) {
       });
       await postDoc(doc.id);
       await audit(existing ? 'update' : 'create', 'document', doc.id, doc.number + (existing ? ' saved' : ' created'));
+      // issued (out of draft) for the first time: the customer is emailed and sees it in the portal
+      if (doc.status !== 'draft' && doc.status !== 'cancelled' && (!existing || existing.status === 'draft') && doc.customer_id) {
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+        const oc = { db, S, company: ctx.company, userName: user.name || user.email, origin: host ? ((viaProxy(req) && secureFlag(req)) || HOSTED ? 'https' : 'http') + '://' + host : '' };
+        await outreach.docIssued(oc, await db.get('docs', doc.id), docsView.totals(await docLines(db, doc.id), doc.discount_pct).total);
+      }
       return sendJSON(res, { ...(await db.get('docs', doc.id)), isNew: !existing });
     }
     if (method === 'DELETE') {

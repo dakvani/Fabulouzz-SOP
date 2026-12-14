@@ -313,6 +313,12 @@ async function viewDoc(m, type, id) {
   m.innerHTML = `
     <h1>${id ? 'Edit ' : 'New '}${t.en} <span class="ar">${t.ar}</span></h1>
     <p class="sub">${D.number ? 'Document ' + esc(D.number) : 'The number is assigned when you save.'}</p>
+    ${D.extra.portal_response ? (() => { const r = D.extra.portal_response;
+      const L = { approved: ['Approved by the customer', 'good'], rejected: ['Rejected by the customer', 'bad'], on_hold: ['Put on hold by the customer', 'warn'], revise: ['Customer asked for a revision', 'warn'] }[r.status] || [r.status, 'warn'];
+      return `<div class="banner ${L[1] === 'good' ? 'good' : 'warn'}" style="margin-bottom:14px"><b>${esc(L[0])}</b> in the portal · ${esc(r.by || '')} · ${esc(new Date(r.at).toLocaleString('en-GB'))}
+        ${r.po_no ? ' · PO <b>' + esc(r.po_no) + '</b>' : ''}${r.reason ? '<br>“' + esc(r.reason) + '”' : ''}
+        ${r.status === 'approved' && conv.includes('INV') ? '<br>Next: <b>Convert to… → VAT invoice</b> below, then set the invoice status to <b>sent</b> to send it to the customer.' : ''}
+        ${r.status === 'revise' ? '<br>Next: change the lines, then use <b>Duplicate</b> (a new number) or save this one, and send it again.' : ''}</div>`; })() : ''}
 
     <div class="card">
       <div class="grid g4">
@@ -385,6 +391,8 @@ async function viewDoc(m, type, id) {
     <div class="row">
       <button class="btn gold need-write" id="save">${id ? 'Save changes' : 'Save ' + t.en}</button>
       <button class="btn alt need-write" id="saveprint">Save &amp; print</button>
+      ${['QT', 'INV', 'PI', 'DN'].includes(D.doc_type) && (D.status || 'draft') === 'draft' ? `<button class="btn alt need-write" id="sendcust" data-icon="mail"
+        title="Marks it sent: the customer gets it by email and in the portal${D.doc_type === 'QT' ? ', where they can approve, reject, hold or ask for a revision' : ''}">Send to customer</button>` : ''}
       ${id ? `<button class="btn alt" id="preview">Preview</button>
         <button class="btn alt need-write" id="dup">Duplicate</button>
         ${conv.length ? `<select id="convsel" class="need-write" style="width:190px">
@@ -430,6 +438,12 @@ async function viewDoc(m, type, id) {
   if ($('#vat_rate')) $('#vat_rate').oninput = calcTotals;
   $('#save').onclick = () => saveDoc(false);
   $('#saveprint').onclick = () => saveDoc(true);
+  if ($('#sendcust')) $('#sendcust').onclick = async () => {
+    if (!$('#cust').value) return toast('Choose the customer first', true);
+    if (!confirm('Send ' + (D.number || 'this ' + t.en.toLowerCase()) + ' to the customer? It is marked "sent", emailed to them and shown in their portal.')) return;
+    $('#status').value = 'sent';
+    await saveDoc(false);
+  };
   if ($('#preview')) $('#preview').onclick = () => window.open('/doc/' + D.id, '_blank');
   if ($('#dup')) $('#dup').onclick = async () => {
     const r = await post('duplicate', { from: D.id });
@@ -906,6 +920,18 @@ async function viewSettings(m) {
       <div class="hint">Each company prints in its own colours. Open any document's Preview to see the result.</div>
     </div>
 
+    <div class="card"><h2>Email &amp; customer notifications</h2>
+      <p class="hint" style="margin-top:0">Portal tickets are emailed to the support mailbox, and the customer gets an automatic reply with the ticket number.
+      Staff replies, resolved tickets, and quotations or invoices you issue (status <b>sent</b>) are emailed to the customer and shown under the bell in their portal.
+      When a customer approves, rejects, holds or asks to revise a quotation, the support mailbox and the bell here are told. Every email is kept in Company → Email log.</p>
+      <div class="grid g3">
+        ${f('support_email', 'Support mailbox (receives tickets and replies)')}
+        <div><label>Send emails</label><select id="s_mail_notify"><option value="1" ${s.mail_notify !== '0' ? 'selected' : ''}>On</option><option value="0" ${s.mail_notify === '0' ? 'selected' : ''}>Off (portal notifications only)</option></select></div>
+        <div><label>Mail server</label><div id="mailst" class="hint" style="margin:8px 0 0">Checking…</div></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn alt sm" id="mailtest" data-icon="mail">Send a test email to the support mailbox</button></div>
+    </div>
+
     <div class="card"><h2>Bank details</h2><div class="grid g2">
       ${f('bank_name', 'Bank name')}${f('bank_account', 'Bank account number')}
       ${f('bank_iban', 'IBAN')}${f('bank_swift', 'SWIFT / BIC code')}
@@ -984,6 +1010,16 @@ async function viewSettings(m) {
   imgSlot('sblfile', 'sblclear', 'sbl', 'No bank logo', 420, v => img.bank_logo = v);
   imgSlot('sqrfile', 'sqrclear', 'sqr', 'No default set', 600, v => img.qr_default_image = v);
 
+  api('mail').then(r => {
+    $('#mailst').innerHTML = r.configured ? `<b style="color:var(--brand-d)">Set up</b> · ${esc(r.via === 'smtp' ? 'SMTP' : 'Resend')}${r.from ? ' · from ' + esc(r.from) : ''}`
+      : '<b style="color:var(--red)">Not set up</b> · add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM (or RESEND_API_KEY and MAIL_FROM) to the server environment. Until then emails are only logged.';
+  }).catch(() => { $('#mailst').textContent = 'Unknown'; });
+  $('#mailtest').onclick = async () => {
+    try {
+      const r = await post('mail/test', { to: $('#s_support_email').value });
+      if (r.status === 'sent') toast('Test email sent to ' + r.to); else toast((r.status === 'not_configured' ? 'Not sent: ' : 'Failed: ') + (r.error || r.status), true);
+    } catch (e) { toast(e.message, true); }
+  };
   $('#mt_test').onclick = async () => {
     const box = $('#mt_msg');
     if ($('#s_mt_provider').value === 'dictionary') return toast('The offline dictionary needs no connection', true);

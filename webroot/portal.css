@@ -96,3 +96,26 @@ tr.click{cursor:pointer}tr.click:hover td{background:rgba(39,187,54,.05)}
 .pj{border-radius:var(--r);padding:14px 16px;text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px}
 .pj b{font-size:15px}.pj small{color:var(--mut-2)}
 .bal{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+/* notification bell */
+.bellw{position:relative;margin-left:auto}
+.topin .bellw+.me{margin-left:0}
+.bell{position:relative;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.bell svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.bell i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#D93025;color:#fff;font-style:normal;font-size:10.5px;font-weight:700;line-height:18px;text-align:center}
+.bellp{position:absolute;right:0;top:48px;width:min(360px,calc(100vw - 24px));max-height:70vh;overflow:auto;border-radius:16px;z-index:30;background:#fff;box-shadow:0 18px 40px -12px rgba(0,0,0,.28);padding:6px}
+.bellp .bh{display:flex;align-items:center;justify-content:space-between;padding:8px 10px}
+.bellp .bh button{border:0;background:none;color:var(--brand-d);font:inherit;font-size:12.5px;cursor:pointer}
+.bellp a{display:block;padding:9px 10px;border-radius:10px;text-decoration:none;color:inherit;border-top:1px solid var(--line-2)}
+.bellp a:hover{background:var(--brand-ll)}
+.bellp a.new{background:rgba(39,187,54,.07)}.bellp a.new b::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brand);margin-right:6px;vertical-align:1px}
+.bellp a b{display:block;font-size:13.5px}.bellp a span{display:block;font-size:12.5px;color:var(--mut)}.bellp a small{font-size:11.5px;color:var(--mut-2)}
+/* a document and the quotation reply */
+.docv{padding:0;overflow:hidden}.docv iframe{display:block;width:100%;height:78vh;min-height:520px;border:0;background:#6E6E6E}
+.qacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.qa{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px;font:inherit;font-weight:600;cursor:pointer}
+.qa:hover{border-color:var(--brand)}.qa.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-l)}
+.qa.ok{background:var(--brand);color:#fff;border-color:var(--brand)}.qa.ok.on{box-shadow:0 0 0 3px #9BE0A2}
+.qa.bad{color:#B3261E}.qa.bad.on{border-color:#B3261E;box-shadow:0 0 0 3px #F6D3CF}
+.sm.bad{color:#B3261E}
+@media(max-width:700px){.topin{flex-wrap:wrap}.topin .me{order:3;width:100%;text-align:left;margin-left:0}.docv iframe{height:70vh;min-height:420px}}

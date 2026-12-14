@@ -76,13 +76,44 @@
     const tabs = [['home', 'Overview', true], ['tickets', 'Help desk', p.tickets], ['projects', 'Projects', p.projects], ['visits', 'Site visits', p.projects],
       ['documents', 'Documents', p.documents || p.finance], ['payments', 'Payments', p.finance], ['account', 'My account', true]].filter(t => t[2]);
     app.innerHTML = `<header class="top"><div class="topin glass"><img src="${BASE}logo" alt=""><div class="co"><b>${esc(ME.company)}</b><small>Customer portal · ${esc(ME.customer)}</small></div>
+      <div class="bellw"><button type="button" class="bell" id="bell" aria-label="Notifications" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i id="bellc" hidden></i></button>
+        <div class="bellp glass" id="bellp" hidden></div></div>
       <div class="me"><b>${esc(ME.name)}</b>${esc(ME.email)} · <a href="#" id="out">Sign out</a></div></div>
       <nav class="nav glass">${tabs.map(t => `<a href="#${t[0]}" class="${active === t[0] ? 'on' : ''}">${esc(t[1])}</a>`).join('')}</nav></header>
       <main id="pm">${inner || '<div class="pl-loading">Loading…</div>'}</main>
       <div class="foot">${esc(ME.company)}${ME.company_phone ? ' · ' + esc(ME.company_phone) : ''}${ME.company_email ? ' · ' + esc(ME.company_email) : ''} · SOP, a Fabulouzz Product</div>`;
     document.getElementById('out').onclick = async (e) => { e.preventDefault(); try { await call('logout', {}); } catch (x) {} ME = null; signIn(); };
+    bell();
     return document.getElementById('pm');
   }
+
+  /* ---------- the bell: replies, status changes, new quotations and invoices ---------- */
+  let BELL = { unread: 0, items: [] };
+  async function bell(refresh) {
+    const b = document.getElementById('bell'), c = document.getElementById('bellc'), p = document.getElementById('bellp');
+    if (!b) return;
+    const paint = () => { c.hidden = !BELL.unread; c.textContent = BELL.unread > 9 ? '9+' : BELL.unread; };
+    paint();
+    if (refresh !== false) { try { BELL = await call('notifications'); paint(); } catch (e) {} }
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      const open = p.hidden;
+      p.hidden = !open; b.setAttribute('aria-expanded', open);
+      if (!open) return;
+      p.innerHTML = `<div class="bh"><b>Notifications</b>${BELL.unread ? '<button type="button" id="bellall">Mark all read</button>' : ''}</div>
+        ${BELL.items.length ? BELL.items.map(n => `<a href="${n.link ? '#' + esc(n.link) : '#home'}" data-n="${esc(n.id)}" class="${n.read ? '' : 'new'}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(String(n.body).slice(0, 140))}</span>` : ''}<small>${esc(fdt(n.at))}</small></a>`).join('')
+          : '<div class="empty" style="padding:16px">Nothing new yet.</div>'}`;
+      p.querySelectorAll('[data-n]').forEach(a => a.onclick = () => { p.hidden = true; call('notifications/read', { id: a.dataset.n }).then(() => bell()).catch(() => {}); });
+      const all = document.getElementById('bellall');
+      if (all) all.onclick = async (e2) => { e2.stopPropagation(); try { await call('notifications/read', {}); BELL.unread = 0; BELL.items.forEach(n => n.read = true); paint(); p.hidden = true; } catch (x) {} };
+    };
+  }
+  document.addEventListener('click', (ev) => {
+    const p = document.getElementById('bellp');
+    if (p && !p.hidden && !p.contains(ev.target)) { p.hidden = true; document.getElementById('bell').setAttribute('aria-expanded', 'false'); }
+  });
+  document.addEventListener('keydown', (ev) => { const p = document.getElementById('bellp'); if (ev.key === 'Escape' && p && !p.hidden) { p.hidden = true; document.getElementById('bell').focus(); } });
+  setInterval(() => { if (ME && document.getElementById('bell') && document.getElementById('bellp').hidden) bell(); }, 90000);
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
 
   async function route() {
@@ -97,6 +128,7 @@
       if (v === 'project') return await project(id);
       if (v === 'visits') return await visits();
       if (v === 'documents') return await documents();
+      if (v === 'doc') return await docPage(id);
       if (v === 'payments') return await payments();
       if (v === 'account') return account();
       if (v === 'password') return changePassword(false);
@@ -115,6 +147,7 @@
       <div class="stats">
         ${p.tickets ? `<a class="stat glass" href="#tickets"><b>${d.tickets.open}</b><span>Open tickets</span></a>` : ''}
         ${p.tickets && d.tickets.waiting_you ? `<a class="stat glass warn" href="#tickets"><b>${d.tickets.waiting_you}</b><span>Waiting for your reply</span></a>` : ''}
+        ${d.quotes_waiting ? `<a class="stat glass warn" href="#documents"><b>${d.quotes_waiting}</b><span>Quotation${d.quotes_waiting > 1 ? 's' : ''} to review</span></a>` : ''}
         ${p.projects ? `<a class="stat glass" href="#projects"><b>${d.projects.length}</b><span>Projects</span></a>` : ''}
         ${d.balance ? `<a class="stat glass ${d.balance.overdue > 0 ? 'bad' : ''}" href="#payments"><b>SAR ${money(d.balance.due)}</b><span>${d.balance.overdue > 0 ? 'Due · SAR ' + money(d.balance.overdue) + ' overdue' : 'Balance due'}</span></a>` : ''}
       </div>
@@ -128,7 +161,7 @@
         ${p.projects ? `<section class="card c6"><h2>Site visits<a class="right" href="#visits">All</a></h2>${d.visits.length ? `<table><tbody>${d.visits.map(w => `<tr><td><b>${esc(w.number)}</b><div class="sm">${esc(cap(w.work_type))}</div></td><td>${wst(w.status)}</td><td class="sm">${esc(fd(w.date))}</td></tr>`).join('')}</tbody></table>` : empty('No site visits yet.')}</section>` : ''}
         ${d.documents ? `<section class="card c6"><h2>Recent documents<a class="right" href="#documents">All</a></h2>${d.documents.length ? `<table><tbody>${d.documents.map(x => `<tr class="click" data-doc="${esc(x.id)}"><td><span class="pill">${esc(x.type)}</span> <b>${esc(x.number)}</b><div class="sm">${esc(x.subject || '')}</div></td><td class="sm">${esc(fd(x.date))}</td><td class="num">${money(x.total)}</td></tr>`).join('')}</tbody></table>` : empty('No documents yet.')}</section>` : ''}
       </div>`;
-    m.querySelectorAll('[data-doc]').forEach(tr => tr.onclick = () => window.open(BASE + 'doc/' + tr.dataset.doc, '_blank'));
+    m.querySelectorAll('[data-doc]').forEach(tr => tr.onclick = () => { location.hash = '#doc/' + tr.dataset.doc; });
   }
 
   /* ---------- help desk ---------- */
@@ -265,11 +298,74 @@
   async function documents() {
     const m = shell('documents');
     const rows = await call('documents');
-    m.innerHTML = `<div class="pagehead"><div><h1>Documents</h1><p class="sub" style="margin:0">Quotations, invoices, receipts and delivery notes. Open one to view or print it.</p></div></div>
-      <section class="card">${rows.length ? `<div class="tw"><table><thead><tr><th>Document</th><th>Type</th><th>Date</th><th>Subject</th><th class="num">Amount (SAR)</th></tr></thead><tbody>
+    const waiting = rows.filter(x => x.can_respond);
+    m.innerHTML = `<div class="pagehead"><div><h1>Documents</h1><p class="sub" style="margin:0">Quotations, invoices, receipts and delivery notes. Open one to view, print, or reply to a quotation.</p></div></div>
+      ${waiting.length ? `<div class="banner warn">${waiting.length} quotation${waiting.length > 1 ? 's are' : ' is'} waiting for your reply: ${waiting.map(x => `<a href="#doc/${esc(x.id)}">${esc(x.number)}</a>`).join(', ')}</div>` : ''}
+      <section class="card">${rows.length ? `<div class="tw"><table><thead><tr><th>Document</th><th>Type</th><th>Date</th><th>Subject</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>
       ${rows.map(x => `<tr class="click" data-doc="${esc(x.id)}"><td><b>${esc(x.number)}</b></td><td><span class="pill">${esc(DT[x.type] || x.type)}</span></td><td class="sm">${esc(fd(x.date))}</td>
-        <td>${esc(x.subject || '')}</td><td class="num">${money(x.total)}</td></tr>`).join('')}</tbody></table></div>` : empty('No documents yet.')}</section>`;
-    m.querySelectorAll('[data-doc]').forEach(tr => tr.onclick = () => window.open(BASE + 'doc/' + tr.dataset.doc, '_blank'));
+        <td>${esc(x.subject || '')}</td><td>${docState(x)}</td><td class="num">${money(x.total)}</td></tr>`).join('')}</tbody></table></div>` : empty('No documents yet.')}</section>`;
+    m.querySelectorAll('[data-doc]').forEach(tr => tr.onclick = () => { location.hash = '#doc/' + tr.dataset.doc; });
+  }
+  const QR = { approved: ['Approved', 'tone-good'], rejected: ['Rejected', 'tone-bad'], on_hold: ['On hold', 'tone-warn'], revise: ['Revision requested', 'tone-violet'] };
+  function docState(x) {
+    if (x.type === 'QT') {
+      if (x.response && QR[x.response.status]) return `<span class="st ${QR[x.response.status][1]}">${QR[x.response.status][0]}</span>`;
+      if (x.can_respond) return '<span class="st tone-warn">Awaiting your reply</span>';
+      return x.status === 'accepted' ? '<span class="st tone-good">Accepted</span>' : '<span class="st">Issued</span>';
+    }
+    return x.status === 'paid' ? '<span class="st tone-good">Paid</span>' : '<span class="st">Issued</span>';
+  }
+
+  /* one document: the printable page, and for a quotation the reply panel */
+  async function docPage(id) {
+    const m = shell(ME.perm.documents ? 'documents' : 'payments');
+    const x = await call('documents/' + id);
+    const r = x.response;
+    const expired = x.type === 'QT' && x.valid_until && String(x.valid_until).slice(0, 10) < new Date().toISOString().slice(0, 10);
+    m.innerHTML = `<div class="pagehead"><div><a href="#documents">← Documents</a><h1 style="margin-top:6px">${esc(DT[x.type] || x.type)} ${esc(x.number)}</h1>
+        <p class="sub" style="margin:0">${esc(x.subject || '')} · ${esc(fd(x.date))} · SAR ${money(x.total)}${x.type === 'QT' && x.valid_until ? ' · valid until ' + esc(fd(x.valid_until)) : ''}</p></div>
+      <div class="row"><a class="btn" href="${BASE}doc/${esc(x.id)}" target="_blank" rel="noopener">Open / print</a></div></div>
+      ${r ? `<div class="banner ${r.status === 'approved' ? '' : 'warn'}">You ${esc((QR[r.status] || [r.status])[0].toLowerCase())} this quotation on ${esc(fdt(r.at))}${r.by ? ' (' + esc(r.by) + ')' : ''}.${r.po_no ? ' PO ' + esc(r.po_no) + '.' : ''}${r.reason ? '<br>“' + esc(r.reason) + '”' : ''}</div>` : ''}
+      <div class="grid">
+        <section class="card ${x.type === 'QT' ? 'c8' : 'c12'} docv"><iframe src="${BASE}doc/${esc(x.id)}" title="${esc(x.number)}" loading="lazy"></iframe></section>
+        ${x.type === 'QT' ? `<section class="card c4"><h2>Your reply</h2>
+          ${x.can_respond ? `<p class="sm">Tell ${esc(ME.company)} what you decided. They are notified at once by email and in their system.</p>
+            <div class="qacts" role="group" aria-label="Your decision">
+              ${expired ? '' : '<button type="button" class="qa ok" data-s="approved">Approve</button>'}
+              <button type="button" class="qa" data-s="revise">Request revision</button>
+              <button type="button" class="qa" data-s="on_hold">Put on hold</button>
+              <button type="button" class="qa bad" data-s="rejected">Reject</button></div>
+            ${expired ? '<p class="sm bad">This quotation has expired. Ask for a revision to get an updated price.</p>' : ''}
+            <form id="qf" hidden><div id="qpo" hidden><label for="qpon">Your PO number (optional)</label><input id="qpon" maxlength="60"></div>
+              <label for="qr" id="qrl">Reason</label><textarea id="qr" rows="4" maxlength="2000"></textarea>
+              <div style="display:flex;gap:10px;margin-top:10px"><button class="btn gold" type="submit" id="qsend">Send</button><button class="btn" type="button" id="qcancel">Cancel</button></div>
+              <div class="err" id="qerr"></div></form>`
+          : `<p class="sm">${r ? 'Your answer has been sent. To change it, reply on the request ticket or contact us.' : x.status === 'accepted' ? 'This quotation is accepted.' : 'This quotation is not open for a reply.'}</p>`}
+        </section>` : ''}
+      </div>`;
+    let pick = '';
+    const f = document.getElementById('qf');
+    m.querySelectorAll('.qa').forEach(b => b.onclick = () => {
+      pick = b.dataset.s;
+      m.querySelectorAll('.qa').forEach(y => y.classList.toggle('on', y === b));
+      f.hidden = false;
+      document.getElementById('qpo').hidden = pick !== 'approved';
+      document.getElementById('qrl').textContent = pick === 'approved' ? 'Comment (optional)' : pick === 'rejected' ? 'Why are you rejecting it? (required)' : pick === 'revise' ? 'What should we change? (required)' : 'Reason (optional)';
+      document.getElementById('qsend').textContent = { approved: 'Approve quotation', rejected: 'Reject quotation', on_hold: 'Put on hold', revise: 'Send revision request' }[pick];
+      document.getElementById('qr').focus();
+    });
+    if (f) {
+      document.getElementById('qcancel').onclick = () => { f.hidden = true; pick = ''; m.querySelectorAll('.qa').forEach(y => y.classList.remove('on')); };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('qsend'); btn.disabled = true;
+        try {
+          await call('documents/' + id + '/respond', { status: pick, reason: document.getElementById('qr').value, po_no: document.getElementById('qpon').value });
+          toast({ approved: 'Quotation approved. Thank you!', rejected: 'Your answer was sent.', on_hold: 'Put on hold.', revise: 'Revision requested.' }[pick]);
+          route();
+        } catch (err) { document.getElementById('qerr').textContent = err.message; btn.disabled = false; }
+      };
+    }
   }
   async function payments() {
     const m = shell('payments');

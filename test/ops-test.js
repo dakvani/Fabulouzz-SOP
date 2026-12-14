@@ -168,6 +168,36 @@ server.listen(0, '127.0.0.1', async () => {
     ok(await c.post(pb + 'api/tickets/' + nt.id + '/close', { rating: 4 }), 'customer closes');
     assert.strictEqual(ok(await a.get('/api/e/service_tickets/' + nt.id), 'tk').row.satisfaction, '4');
     assert.strictEqual((await c.get(pb + 'img/ticket/' + nt.id)).status, 200, 'own attachment');
+    // emails: support@ got the ticket, the customer the automatic reply with the number (logged even without a mail server)
+    const ml = ok(await a.get('/api/e/mail_outbox'), 'email log');
+    const mails = Array.isArray(ml) ? ml : ml.rows || ml.items || [];
+    if (!mails.length) console.log('email log response:', JSON.stringify(ml).slice(0, 400));
+    const subj = mails.map(x => x.subject + ' → ' + x.to_addr).join('\n');
+    assert.ok(/\[TK\/\d+\/\d+\] Support ticket: Printer offline.*support@fabulouzz\.com/.test(subj), 'support mailbox gets the ticket');
+    assert.ok(/Your ticket TK\/\d+\/\d+ has been created.*huda@gulftowers\.test/.test(subj), 'customer gets the reference number');
+    assert.ok(/Re: \[TK.*Printer offline.*huda@/.test(subj), 'staff reply emailed to the customer');
+    // the quotation request: staff prepare the quotation from the ticket, send it, the customer approves it in the portal
+    const mkq = ok(await a.post('/api/e/service_tickets/' + qt.id + '/do/to_quotation'), 'prepare quotation');
+    const qid = mkq.open.view.split(':')[1];
+    assert.strictEqual(ok(await a.post('/api/e/service_tickets/' + qt.id + '/do/to_quotation'), 'again').open.view, 'edit:' + qid, 'the same quotation opens again');
+    const qd = ok(await a.get('/api/docs/' + qid), 'quotation');
+    assert.strictEqual((await c.get(pb + 'api/documents/' + qid)).status, 404, 'a draft is not in the portal');
+    ok(await a.post('/api/docs', { ...qd.doc, extra: JSON.parse(qd.doc.extra_json), status: 'sent', lines: [{ name: 'Door controller', qty: 4, rate: 1500, vat_rate: 15 }] }), 'send to customer');
+    const pn = ok(await c.get(pb + 'api/notifications'), 'portal bell');
+    assert.ok(pn.unread >= 1 && pn.items.some(n => /Quotation .* ready for your review/.test(n.title)), 'customer notified of the quotation');
+    const pdoc = ok(await c.get(pb + 'api/documents/' + qid), 'portal quotation');
+    assert.ok(pdoc.can_respond && pdoc.total === 6900);
+    assert.strictEqual((await c.post(pb + 'api/documents/' + qid + '/respond', { status: 'rejected' })).status, 400, 'a rejection needs a reason');
+    ok(await c.post(pb + 'api/documents/' + qid + '/respond', { status: 'on_hold', reason: 'Budget next month' }), 'hold');
+    ok(await c.post(pb + 'api/documents/' + qid + '/respond', { status: 'approved', po_no: 'PO-778' }), 'approve');
+    assert.strictEqual((await c.post(pb + 'api/documents/' + qid + '/respond', { status: 'rejected', reason: 'changed mind' })).status, 409, 'answered once');
+    const qa = ok(await a.get('/api/docs/' + qid), 'staff sees the answer').doc;
+    assert.strictEqual(qa.status, 'accepted'); assert.strictEqual(qa.po_no, 'PO-778');
+    assert.strictEqual(JSON.parse(qa.extra_json).portal_response.status, 'approved');
+    assert.strictEqual(ok(await a.get('/api/e/leads/' + qrow.lead_id), 'lead').row.stage, 'won', 'the lead is won');
+    assert.ok(ok(await a.get('/api/notify'), 'bell').items.some(n => /Quotation .* approved/.test(n.title)), 'staff bell');
+    ok(await c.post(pb + 'api/notifications/read', {}), 'mark all read');
+    assert.strictEqual(ok(await c.get(pb + 'api/notifications'), 'portal bell').unread, 0);
     // another customer's data stays out of reach
     const otk = ok(await a.post('/api/e/service_tickets', { subject: 'Not yours', customer_id: other.id }), 'other ticket');
     assert.strictEqual((await c.get(pb + 'api/tickets/' + otk.id)).status, 404);
@@ -195,7 +225,7 @@ server.listen(0, '127.0.0.1', async () => {
     const list = ok(await a.get('/api/r/project-list'), 'list');
     assert.ok(list.some(x => x.id === pr.id));
     const rep = await a.get('/print/projects/' + pr.id);
-    assert.ok(rep.status === 200 && rep.data.includes('PROJECT STATUS REPORT') && rep.data.includes('Racks'), 'printed report');
+    assert.ok(rep.status === 200 && /project status report/i.test(rep.data) && rep.data.includes('Racks') && rep.data.includes('class="rf"'), 'printed report with footer');
     ok(await a.post('/api/e/projects', { id: pr.id, display_enabled: true }), 'wall on');
     const key = ok(await a.get('/api/e/projects/' + pr.id), 'project').row.display_token;
     assert.ok(/^[0-9a-f]{36}$/.test(key), 'wall key made');

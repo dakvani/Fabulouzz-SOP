@@ -258,7 +258,8 @@ function drawBell() {
     p.hidden = true;
     try { await post('notify', { id: b.dataset.id }); } catch (e) {}
     pollBell(true);
-    if (b.dataset.e && b.dataset.r) go('rec:' + b.dataset.e + ':' + b.dataset.r);
+    if (b.dataset.e === 'docs' && b.dataset.r) go('edit:' + b.dataset.r);   // a quotation the customer answered in the portal
+    else if (b.dataset.e && b.dataset.r) go('rec:' + b.dataset.e + ':' + b.dataset.r);
   });
 }
 (function waitBoot() { if (typeof S !== 'undefined' && S.boot && S.boot.company && document.querySelector('.topin')) initBell(); else setTimeout(waitBoot, 400); })();
@@ -307,7 +308,16 @@ async function viewProjectDashboards(m) {
     <p class="sub">The live command center of every running project: progress against plan, health, schedule, milestones and site activity.
     Open one to present it, switch it to the wall display for the client's monitor, or print the status report.</p></div>
     <div class="row">${rows.length > 1 ? `<button class="btn alt" id="rot" data-icon="maximize">Rotate on wall (all active)</button>` : ''}</div></div>
-    ${rows.length ? `<div class="pjgrid">${rows.map(p => `<button class="pjc glass" data-id="${esc(p.id)}">
+    ${rows.length ? `<div class="pjsum">
+      <div class="glass"><span>Projects</span><b>${rows.length}</b><small>${rows.filter(r => r.status === 'active').length} active</small></div>
+      <div class="glass"><span>Average progress</span><b>${Math.round(rows.reduce((s, r) => s + r.progress, 0) / rows.length)}%</b><small>plan ${Math.round(rows.reduce((s, r) => s + r.planned, 0) / rows.length)}%</small></div>
+      <div class="glass"><span>On track</span><b class="k-good">${rows.filter(r => tone(r.health, r.status) === 'good').length}</b><small>health 75+</small></div>
+      <div class="glass"><span>At risk / critical</span><b class="k-bad">${rows.filter(r => tone(r.health, r.status) !== 'good').length}</b><small>${rows.filter(r => r.days_left !== null && r.days_left < 0).length} past target finish</small></div>
+      <div class="glass"><span>Tasks past due</span><b class="${rows.some(r => r.overdue) ? 'k-warn' : ''}">${rows.reduce((s, r) => s + (r.overdue || 0), 0)}</b><small>across all projects</small></div></div>
+    <div class="pjbar"><input type="search" id="pjq" placeholder="Search project, number, customer or site" aria-label="Search projects">
+      <div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['active', 'Active'], ['risk', 'At risk'], ['late', 'Late'], ['completed', 'Completed']].map(([k, l], i) => `<button type="button" data-f="${k}" class="${i ? '' : 'on'}">${l}</button>`).join('')}</div>
+      <select id="pjs" aria-label="Sort"><option value="">Newest first</option><option value="health">Lowest health first</option><option value="progress">Most progress first</option><option value="end">Target finish soonest</option></select></div>` : ''}
+    ${rows.length ? `<div class="pjgrid" id="pjg">${rows.map(p => `<button class="pjc glass" data-id="${esc(p.id)}" data-st="${esc(p.status)}" data-h="${p.health}" data-pr="${p.progress}" data-end="${esc(p.end_date || '9999')}" data-late="${p.days_left !== null && p.days_left < 0 ? 1 : 0}" data-q="${esc([p.name, p.number, p.customer, p.location].join(' ').toLowerCase())}">
       <div class="pjt"><div><small>${esc(p.number)} · ${esc(p.customer)}</small><b>${esc(p.name)}</b><span>${esc(p.location || '')}</span></div>
         <svg viewBox="0 0 60 60" class="pjr"><circle cx="30" cy="30" r="24" stroke-width="6" fill="none" class="trk"/><circle cx="30" cy="30" r="24" stroke-width="6" fill="none" class="val ${tone(p.health, p.status)}"
           stroke-dasharray="${(150.8 * p.progress / 100).toFixed(1)} 151" transform="rotate(-90 30 30)" stroke-linecap="round"/><text x="30" y="35" text-anchor="middle">${p.progress}%</text></svg></div>
@@ -317,6 +327,22 @@ async function viewProjectDashboards(m) {
       <div class="prog"><i style="width:${p.progress}%"></i></div></button>`).join('')}</div>`
       : `<div class="empty">${icon('kanban')}No projects yet. Create one under Projects, add its tasks with dates, and its dashboard appears here.</div>`}`;
   $$('.pjc', m).forEach(b => b.onclick = () => go('proj:dash:' + b.dataset.id));
+  if ($('#pjg')) {
+    let f = 'all';
+    const apply = () => {
+      const q = $('#pjq').value.trim().toLowerCase(), sort = $('#pjs').value, g = $('#pjg');
+      const cards = $$('.pjc', g);
+      for (const c of cards) {
+        const h = Number(c.dataset.h), st = c.dataset.st;
+        const okF = f === 'all' || (f === 'active' && st === 'active') || (f === 'completed' && st === 'completed')
+          || (f === 'risk' && st !== 'completed' && h < 75) || (f === 'late' && c.dataset.late === '1');
+        c.hidden = !(okF && (!q || c.dataset.q.includes(q)));
+      }
+      if (sort) cards.sort((a, b) => sort === 'health' ? a.dataset.h - b.dataset.h : sort === 'progress' ? b.dataset.pr - a.dataset.pr : a.dataset.end.localeCompare(b.dataset.end)).forEach(c => g.appendChild(c));
+    };
+    $('#pjq').oninput = apply; $('#pjs').onchange = apply;
+    $$('.pjbar [data-f]', m).forEach(b => b.onclick = () => { f = b.dataset.f; $$('.pjbar [data-f]', m).forEach(x => x.classList.toggle('on', x === b)); apply(); });
+  }
   if ($('#rot')) $('#rot').onclick = () => kiosk(rows.filter(r => r.status === 'active').map(r => r.id).concat(rows.filter(r => r.status === 'active').length ? [] : rows.map(r => r.id)));
 }
 

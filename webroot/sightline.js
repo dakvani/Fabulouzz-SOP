@@ -37,15 +37,39 @@
         stroke-dasharray="${(C * v / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 70 70)"/>
       <text x="70" y="68" text-anchor="middle" class="sl-big">${v}%</text><text x="70" y="90" text-anchor="middle" class="sl-cap">${esc(sub || '')}</text></svg></div>`;
   }
+  /* speedometer: red / amber / green zones, tick labels and a needle */
   function gauge(v) {
     if (v === null || v === undefined) return '<div class="sl-none">No safety index entered yet.</div>';
     v = Math.max(0, Math.min(100, Number(v) || 0));
-    const a = Math.PI * (1 - v / 100), x = 80 + 62 * Math.cos(a), y = 82 - 62 * Math.sin(a);
+    const cx = 90, cy = 92, r = 66;
+    const pt = (p, rr) => { const a = Math.PI * (1 - p / 100); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)]; };
+    const arc = (p0, p1, cls) => { const [x0, y0] = pt(p0, r), [x1, y1] = pt(p1, r); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" class="${cls}" stroke-width="13" fill="none"/>`; };
     const tone = v >= 85 ? 'good' : v >= 65 ? 'warn' : 'bad';
-    return `<svg viewBox="0 0 160 100" class="sl-gauge" role="img" aria-label="Safety index ${v} of 100">
-      <path d="M18 82 A62 62 0 0 1 142 82" class="sl-track" stroke-width="12" fill="none" stroke-linecap="round"/>
-      <path d="M18 82 A62 62 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" class="sl-${tone}" stroke-width="12" fill="none" stroke-linecap="round"/>
-      <text x="80" y="76" text-anchor="middle" class="sl-big">${v}</text><text x="80" y="95" text-anchor="middle" class="sl-cap">of 100 · ${tone === 'good' ? 'Safe' : tone === 'warn' ? 'Watch' : 'Act now'}</text></svg>`;
+    const [nx, ny] = pt(v, r - 14);
+    const ticks = [0, 20, 40, 60, 80, 100].map(p => { const [x, y] = pt(p, r - 24); return `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" class="sl-ax">${p}</text>`; }).join('');
+    return `<svg viewBox="0 0 180 128" class="sl-gauge" role="img" aria-label="Safety index ${v} of 100">
+      ${arc(0, 64.5, 'sl-bad')}${arc(65.5, 84.5, 'sl-warn')}${arc(85.5, 100, 'sl-good')}${ticks}
+      <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" class="sl-needle" stroke-width="3.5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="6" class="sl-hub"/>
+      <text x="${cx}" y="118" text-anchor="middle" class="sl-big sl-${tone}t">${v}%</text></svg>
+      <div class="sl-gcap">Current safety score · <b class="${tone}">${tone === 'good' ? 'Safe' : tone === 'warn' ? 'Watch' : 'Act now'}</b></div>`;
+  }
+  /* burn-down as bars: plan remaining (ghost) and actual remaining (solid), about 14 bars */
+  function bars(pts) {
+    const n = pts.length;
+    if (n < 2) return '<div class="sl-none">Not enough dates yet to draw this chart.</div>';
+    const k = Math.max(1, Math.ceil(n / 14)), pick = pts.filter((_, i) => i % k === 0 || i === n - 1);
+    const W = 560, H = 210, L = 34, R = 8, T = 12, B = 26, bw = (W - L - R) / pick.length;
+    const Y = (v) => T + (H - T - B) * (1 - v / 100);
+    let g = '';
+    for (const v of [0, 25, 50, 75, 100]) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="sl-gl"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="sl-ax">${v}%</text>`;
+    pick.forEach((p, i) => {
+      const x = L + i * bw + bw * .18, w = bw * .64;
+      g += `<rect x="${x.toFixed(1)}" y="${Y(p.ideal).toFixed(1)}" width="${w.toFixed(1)}" height="${(H - B - Y(p.ideal)).toFixed(1)}" rx="3" class="sl-barg"><title>${fd(p.d)} · plan ${Math.round(p.ideal)}% left</title></rect>`;
+      if (p.left !== null) g += `<rect x="${(x + w * .2).toFixed(1)}" y="${Y(p.left).toFixed(1)}" width="${(w * .6).toFixed(1)}" height="${(H - B - Y(p.left)).toFixed(1)}" rx="3" class="sl-bara"><title>${fd(p.d)} · ${Math.round(p.left)}% of the work left</title></rect>`;
+      if (i === 0 || i === pick.length - 1 || i === Math.floor(pick.length / 2)) g += `<text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="sl-ax">${fds(p.d)}</text>`;
+    });
+    return `<div class="sl-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Work remaining over time">${g}</svg>
+      <div class="sl-legend"><span><i class="pl"></i>Plan remaining</span><span><i class="ac"></i>Actual remaining</span></div></div>`;
   }
   /* line chart: one or two series over dates, a crosshair + tooltip on hover (bound in bind()) */
   function lines(id, pts, series, yMax) {
@@ -63,6 +87,7 @@
     for (const s of series) {
       const seg = pts.map((p, i) => p[s.key] === null || p[s.key] === undefined ? null : [X(i), Y(p[s.key])]).filter(Boolean);
       if (!seg.length) continue;
+      if (s.cls === 'ac' && seg.length > 1) g += `<polygon points="${seg[0][0].toFixed(1)},${H - B} ${seg.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ')} ${seg[seg.length - 1][0].toFixed(1)},${H - B}" class="sl-area"/>`;
       g += `<polyline points="${seg.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ')}" class="sl-line ${s.cls}" fill="none"/>`;
       const last = seg[seg.length - 1];
       const lastVal = pts.filter(p => p[s.key] !== null && p[s.key] !== undefined).slice(-1)[0][s.key];
@@ -109,7 +134,8 @@
   W.scurve = (d) => `<h3>S-curve · planned vs actual</h3>${lines('scurve', d.series, [{ key: 'planned', label: 'Planned', cls: 'pl' }, { key: 'actual', label: 'Actual', cls: 'ac' }], 100)}`;
   W.burndown = (d) => {
     const pts = d.series.map(p => ({ d: p.d, ideal: 100 - p.planned, left: p.actual === null ? null : 100 - p.actual }));
-    return `<h3>Burn-down · work remaining</h3>${lines('burn', pts, [{ key: 'ideal', label: 'Plan', cls: 'pl' }, { key: 'left', label: 'Remaining', cls: 'ac' }], 100)}`;
+    const m = d.metrics;
+    return `<h3>Remaining work burn-down <small>${m.total_days} days · ${m.days_left === null ? '' : m.days_left >= 0 ? m.days_left + ' left' : Math.abs(m.days_left) + ' late'}</small></h3>${bars(pts)}`;
   };
   W.status_mix = (d) => {
     const c = d.metrics.counts, tot = c.total || 1;
@@ -223,25 +249,78 @@
     });
   }
 
+  /* the headline figures across the top of the dashboard */
+  function kpis(d) {
+    const m = d.metrics, c = m.counts;
+    const k = (label, v, sub, tone, pct) => `<div class="sl-kpi ${tone || ''}"><span>${label}</span><b>${v}</b><small>${sub}</small>${pct === undefined ? '' : `<i><em style="width:${Math.max(0, Math.min(100, pct))}%"></em></i>`}</div>`;
+    return `<div class="sl-kpis">
+      ${k('Overall progress', m.progress + '%', 'plan ' + m.planned + '% · ' + (m.variance >= 0 ? '+' : '') + m.variance + ' pts', m.variance >= -5 ? 'good' : m.variance >= -15 ? 'warn' : 'bad', m.progress)}
+      ${k('Deliverables', c.done + '/' + c.total, (c.in_progress + c.review) + ' in progress', 'info', c.total ? c.done / c.total * 100 : 0)}
+      ${k(m.days_left !== null && m.days_left < 0 ? 'Days late' : 'Days left', m.days_left === null ? '–' : Math.abs(m.days_left), m.elapsed_days + ' of ' + m.total_days + ' days used', m.days_left !== null && m.days_left < 0 ? 'bad' : '', m.total_days ? m.elapsed_days / m.total_days * 100 : 0)}
+      ${k('Past due', m.overdue, c.blocked ? c.blocked + ' blocked' : 'none blocked', m.overdue ? 'warn' : 'good')}
+      ${k('Health', m.health, esc(m.health_label), m.health >= 75 ? 'good' : m.health >= 50 ? 'warn' : 'bad', m.health)}
+    </div>`;
+  }
+  /* the views in the side navigation; each draws only from the same data */
+  const VIEWS = {
+    dashboard: { l: 'Dashboard', ic: '<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>' },
+    timeline: { l: 'Timeline', ic: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>' },
+    tasks: { l: 'Tasks', ic: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>' },
+    kanban: { l: 'Kanban', ic: '<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>' },
+    details: { l: 'Project details', ic: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>' },
+  };
+  function body(d, o, view, list) {
+    const sec = (w, span) => W[w] ? `<section class="sl-w sl-span${span || SIZE[w] || 4} w-${w}">${W[w](d, o)}</section>` : '';
+    if (view === 'timeline') return `<div class="sl-grid">${sec('gantt', 12)}${sec('milestones', 6)}${sec('scurve', 6)}</div>`;
+    if (view === 'tasks') return `<div class="sl-grid">${sec('status_mix', 12)}<section class="sl-w sl-span12">${taskTable(d)}</section></div>`;
+    if (view === 'kanban') return `<div class="sl-grid">${sec('kanban', 12)}</div>`;
+    if (view === 'details') return `<div class="sl-grid">${sec('info', 6)}${sec('milestones', 6)}${sec('workorders', 6)}${sec('feed', 6)}${d.finance ? sec('finance', 12) : ''}</div>`;
+    return `${kpis(d)}<div class="sl-grid">${list.filter(w => w !== 'ticker').map(w => sec(w)).join('')}</div>`;
+  }
+  function taskTable(d) {
+    if (!d.tasks.length) return '<h3>Work breakdown</h3><div class="sl-none">No tasks yet.</div>';
+    return `<h3>Work breakdown <small>${d.tasks.length} items</small></h3><div class="sl-tbl"><table><thead><tr><th>#</th><th>Scope of work</th><th>Assignee</th><th>Start</th><th>Due</th><th>Status</th></tr></thead><tbody>
+      ${d.tasks.map((x, i) => `<tr class="${x.overdue ? 'late' : ''}"><td>${esc(x.task_no || i + 1)}</td><td><b>${esc(x.title)}</b>${x.description ? `<small>${esc(String(x.description).slice(0, 160))}</small>` : ''}</td>
+        <td>${esc(x.assignee || '')}</td><td>${esc(fds(x.start_date))}</td><td>${esc(fds(x.due_date))}${x.overdue ? ' <b class="bad">late</b>' : ''}</td>
+        <td><span class="sl-pill"><i class="s-${x.status}"></i>${esc(ST[x.status] || x.status)}</span></td></tr>`).join('')}</tbody></table></div>`;
+  }
+
   function render(host, d, o) {
     o = o || {};
     window.__slToday = d.today;
     const theme = o.theme || d.project.theme || 'emerald';
     const list = (o.widgets || d.widgets).filter(w => W[w] && (w !== 'finance' || d.finance));
-    const top = list.includes('ticker') ? `<div class="sl-w sl-span12 sl-tw">${W.ticker(d)}</div>` : '';
+    const view = o.kiosk ? 'dashboard' : (VIEWS[host.__slView] ? host.__slView : 'dashboard');
+    const top = list.includes('ticker') ? `<div class="sl-w sl-tw">${W.ticker(d)}</div>` : '';
+    const tone = d.metrics.health >= 75 ? 'good' : d.metrics.health >= 50 ? 'warn' : 'bad';
+    const scroll = host.querySelector('.sl-main') ? host.querySelector('.sl-main').scrollTop : 0;
     host.className = 'sl sl-' + theme + (o.kiosk ? ' sl-kiosk' : '');
-    host.innerHTML = `<header class="sl-head"><div class="sl-ttl"><small>${esc(d.company || d.customer || '')}${d.project.number ? ' · ' + esc(d.project.number) : ''}</small>
+    host.innerHTML = `<div class="sl-shell">
+      ${o.kiosk ? '' : `<nav class="sl-nav" aria-label="Dashboard views"><div class="sl-brand"><b>${esc(d.company || 'Project')}</b><small>Command center</small></div>
+        ${Object.entries(VIEWS).map(([k, v]) => `<button type="button" data-slv="${k}" class="${k === view ? 'on' : ''}" aria-pressed="${k === view}"><svg viewBox="0 0 24 24" aria-hidden="true">${v.ic}</svg><span>${v.l}</span></button>`).join('')}</nav>`}
+      <div class="sl-main">
+      <header class="sl-head"><div class="sl-ttl"><small>Project command center${d.project.number ? ' · ' + esc(d.project.number) : ''}${d.customer ? ' · ' + esc(d.customer) : ''}</small>
         <h2>${esc(d.project.name)}</h2><span>${esc(d.project.location || '')}</span></div>
-        <div class="sl-hr"><span class="sl-state ${d.metrics.health >= 75 ? 'good' : d.metrics.health >= 50 ? 'warn' : 'bad'}">${esc(d.metrics.health_label)}</span>
-        <div class="sl-clock" data-clock><b>--:--</b><small>Riyadh</small></div></div></header>
-      <div class="sl-grid">${top}${list.filter(w => w !== 'ticker').map(w => `<section class="sl-w sl-span${SIZE[w] || 4} w-${w}">${W[w](d, o)}</section>`).join('')}</div>
-      <footer class="sl-foot"><span>Updated ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' })}</span><span>SOP · a Fabulouzz Product</span></footer>`;
+        <div class="sl-hr"><span class="sl-state ${tone}">${esc(d.metrics.health_label)}</span>
+        <div class="sl-clock" data-clock><b>--</b></div></div></header>
+      ${view === 'dashboard' ? top : ''}
+      ${body(d, o, view, list)}
+      <footer class="sl-foot"><span>Updated ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' })} KSA</span><span>${esc(d.company || '')}${d.company ? ' · ' : ''}SOP · a Fabulouzz product</span></footer>
+      </div></div>`;
+    host.querySelectorAll('[data-slv]').forEach(b => b.onclick = () => { host.__slView = b.dataset.slv; render(host, d, o); });
+    if (scroll) host.querySelector('.sl-main').scrollTop = scroll;
     bind(host, d);
     clock(host);
   }
+  /* "14 DEC 2026 · 21:06 KSA (UTC+3)" */
   function clock(host) {
     const el = host.querySelector('[data-clock] b'); if (!el) return;
-    const tick = () => { if (!document.body.contains(el)) return clearInterval(t); el.textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' }); };
+    const tick = () => {
+      if (!document.body.contains(el)) return clearInterval(t);
+      const n = new Date();
+      const dt = n.toLocaleDateString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+      el.textContent = dt + ' · ' + n.toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' }) + ' KSA (UTC+3)';
+    };
     const t = setInterval(tick, 15000); tick();
   }
 

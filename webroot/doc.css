@@ -180,6 +180,16 @@ body:not(.ready) #pages{visibility:hidden}
 .tm{white-space:nowrap}
 .tmblank{display:inline-block;width:30mm;border-bottom:.5pt solid var(--mid);vertical-align:bottom}
 .c-part{width:30mm;text-align:left;overflow:hidden}
+/* one-line headers, read from the left (work order, project report) */
+.items.flat th{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:.9mm 1.8mm}
+.items.flat th .ar{margin-left:1mm}
+.items.flat td{text-align:left}
+.items.flat .c-no{width:15mm}.items.flat .c-qty{width:20mm}.items.flat .c-uom{width:22mm}.items.flat .c-part{width:36mm}
+/* work order header: the detail boxes in two short columns, read from the left, instead of one tall stack */
+.info.grid2 .imeta{flex:0 0 118mm;display:grid;grid-template-columns:1fr 1fr;gap:.9mm 1.4mm;align-content:start}
+.info.grid2 .mbox{justify-content:flex-start;gap:1.6mm;min-width:0;overflow:hidden}
+.info.grid2 .mk{flex:0 0 auto}
+.info.grid2 .mv{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .items tr.blank td{height:6.5mm;border-bottom:.4pt solid var(--hair)}
 .sec{border-bottom:.8pt solid var(--rule);padding:1.2mm 3mm 1.4mm;font-size:8.4pt}
 .stxt{line-height:1.45;overflow-wrap:anywhere}
