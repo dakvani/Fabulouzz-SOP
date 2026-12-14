@@ -66,6 +66,15 @@
   }
 
   /* ---------- shell ---------- */
+  const NAVICON = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+    tickets: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/>',
+    projects: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+    visits: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z"/>',
+    documents: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h7"/>',
+    payments: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
+    account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  };
   async function start(mustChange) {
     ME = await call('me');
     if (mustChange || ME.must_change) return changePassword(true);
@@ -74,12 +83,12 @@
   function shell(active, inner) {
     const p = ME.perm;
     const tabs = [['home', 'Overview', true], ['tickets', 'Help desk', p.tickets], ['projects', 'Projects', p.projects], ['visits', 'Site visits', p.projects],
-      ['documents', 'Documents', p.documents || p.finance], ['payments', 'Payments', p.finance], ['account', 'My account', true]].filter(t => t[2]);
+      ['documents', 'Documents', p.documents || p.finance], ['payments', 'Payments', p.finance], ['account', 'Account', true]].filter(t => t[2]);
     app.innerHTML = `<header class="top"><div class="topin glass"><img src="${BASE}logo" alt=""><div class="co"><b>${esc(ME.company)}</b><small>Customer portal · ${esc(ME.customer)}</small></div>
       <div class="bellw"><button type="button" class="bell" id="bell" aria-label="Notifications" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i id="bellc" hidden></i></button>
         <div class="bellp glass" id="bellp" hidden></div></div>
       <div class="me"><b>${esc(ME.name)}</b>${esc(ME.email)} · <a href="#" id="out">Sign out</a></div></div>
-      <nav class="nav glass">${tabs.map(t => `<a href="#${t[0]}" class="${active === t[0] ? 'on' : ''}">${esc(t[1])}</a>`).join('')}</nav></header>
+      <nav class="nav glass" aria-label="Portal sections">${tabs.map(t => `<a href="#${t[0]}" class="${active === t[0] ? 'on' : ''}"${active === t[0] ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVICON[t[0]] || ''}</svg><span>${esc(t[1])}</span></a>`).join('')}</nav></header>
       <main id="pm">${inner || '<div class="pl-loading">Loading…</div>'}</main>
       <div class="foot">${esc(ME.company)}${ME.company_phone ? ' · ' + esc(ME.company_phone) : ''}${ME.company_email ? ' · ' + esc(ME.company_email) : ''} · SOP, a Fabulouzz Product</div>`;
     document.getElementById('out').onclick = async (e) => { e.preventDefault(); try { await call('logout', {}); } catch (x) {} ME = null; signIn(); };
@@ -327,7 +336,7 @@
       <div class="row"><a class="btn" href="${BASE}doc/${esc(x.id)}" target="_blank" rel="noopener">Open / print</a></div></div>
       ${r ? `<div class="banner ${r.status === 'approved' ? '' : 'warn'}">You ${esc((QR[r.status] || [r.status])[0].toLowerCase())} this quotation on ${esc(fdt(r.at))}${r.by ? ' (' + esc(r.by) + ')' : ''}.${r.po_no ? ' PO ' + esc(r.po_no) + '.' : ''}${r.reason ? '<br>“' + esc(r.reason) + '”' : ''}</div>` : ''}
       <div class="grid">
-        <section class="card ${x.type === 'QT' ? 'c8' : 'c12'} docv"><iframe src="${BASE}doc/${esc(x.id)}" title="${esc(x.number)}" loading="lazy"></iframe></section>
+        <section class="card ${x.type === 'QT' ? 'c8' : 'c12'} docv"><iframe id="docframe" src="${BASE}doc/${esc(x.id)}" title="${esc(x.number)}" loading="lazy"></iframe></section>
         ${x.type === 'QT' ? `<section class="card c4"><h2>Your reply</h2>
           ${x.can_respond ? `<p class="sm">Tell ${esc(ME.company)} what you decided. They are notified at once by email and in their system.</p>
             <div class="qacts" role="group" aria-label="Your decision">
@@ -343,6 +352,23 @@
           : `<p class="sm">${r ? 'Your answer has been sent. To change it, reply on the request ticket or contact us.' : x.status === 'accepted' ? 'This quotation is accepted.' : 'This quotation is not open for a reply.'}</p>`}
         </section>` : ''}
       </div>`;
+    /* on a phone the A4 page is scaled down to the screen's width instead of scrolling sideways */
+    const fr = document.getElementById('docframe');
+    if (fr) fr.addEventListener('load', () => {
+      try {
+        const d = fr.contentDocument; if (!d || !d.documentElement) return;
+        const fitDoc = () => {
+          d.documentElement.style.zoom = '';
+          const w = d.documentElement.scrollWidth, avail = fr.clientWidth;
+          if (window.innerWidth <= 700 && w > avail + 4) {
+            const z = avail / w;
+            d.documentElement.style.zoom = z.toFixed(3);
+            fr.style.height = Math.max(420, Math.ceil(d.documentElement.scrollHeight * z) + 8) + 'px';
+          } else fr.style.height = '';
+        };
+        fitDoc(); setTimeout(fitDoc, 400);
+      } catch (e) { /* another origin: leave it as it is */ }
+    });
     let pick = '';
     const f = document.getElementById('qf');
     m.querySelectorAll('.qa').forEach(b => b.onclick = () => {
@@ -412,4 +438,35 @@
   }
 
   call('me').then(me => { ME = me; if (me.must_change) changePassword(true); else route(); }).catch(() => signIn());
+})();
+
+/* On a phone, tables with column headings that do not fit become cards: one card per row,
+   each value with its column name (the CSS is in portal.css, "phone layout"). */
+(function () {
+  const phone = () => window.innerWidth <= 700;
+  const fit = () => {
+    document.querySelectorAll('#pm table').forEach(t => {
+      const head = [...t.querySelectorAll('thead tr:last-child th')];
+      if (!head.length) return;
+      if (!phone()) { t.classList.remove('cards'); return; }
+      const names = head.map(th => th.innerText.replace(/\s+/g, ' ').trim());
+      t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => {
+        td.setAttribute('data-label', names[i] || '');
+        td.classList.toggle('c-title', i === 0);
+        const text = td.innerText.replace(/\s+/g, ' ').trim();
+        td.classList.toggle('c-empty', !td.querySelector('button,a,img,svg') && (text === '' || text === '—'));
+      }));
+      if (!t.classList.contains('cards') && t.scrollWidth > (t.parentElement ? t.parentElement.clientWidth : innerWidth) + 4) t.classList.add('cards');
+    });
+  };
+  let raf = 0;
+  const soon = () => { if (!raf) raf = setTimeout(() => { raf = 0; fit(); }, 40); };
+  const start = () => {
+    const app = document.getElementById('app') || document.body;
+    new MutationObserver(soon).observe(app, { childList: true, subtree: true });
+    let was = phone();
+    window.addEventListener('resize', () => { if (phone() !== was) { was = phone(); document.querySelectorAll('#pm table.cards').forEach(t => t.classList.remove('cards')); } soon(); });
+    soon();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

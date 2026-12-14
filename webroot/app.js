@@ -221,6 +221,7 @@ function docTable(rows) {
       <td><b>${esc(d.number)}</b></td><td>${esc(d.doc_date)}</td>
       <td>${esc(d.customer_name)}</td><td>${esc(d.subject)}</td>
       <td><span class="st st-${esc(d.status || 'draft')}">${esc(d.status || 'draft')}</span></td>
+      <td>${esc(d.created_by || '')}</td>
       <td class="num">${TYPE[d.doc_type] && TYPE[d.doc_type].priced ? money(d.total) : '—'}</td>
       <td class="row">
         <button class="mini" data-open="${esc(d.id)}">Open</button>
