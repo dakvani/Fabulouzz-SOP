@@ -39,7 +39,8 @@ textarea{resize:vertical}
 .err{color:var(--red);font-size:13px;margin-top:12px;min-height:18px}
 /* shell */
 .top{position:sticky;top:0;z-index:30;padding:12px 16px 0}
-.topin{display:flex;align-items:center;gap:14px;border-radius:18px;padding:10px 14px}
+/* the glass bar is its own layer (backdrop-filter): lift it over the menu so the bell panel is never covered */
+.topin{display:flex;align-items:center;gap:14px;border-radius:18px;padding:10px 14px;position:relative;z-index:2}
 .topin img{height:34px;max-width:120px;object-fit:contain}
 .topin .co b{display:block;font-size:15px}.topin .co small{color:var(--mut-2);font-size:12px}
 .topin .me{margin-left:auto;text-align:right;font-size:12.5px;color:var(--mut)}.topin .me b{display:block;color:var(--ink);font-size:13.5px}
@@ -103,7 +104,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:rgba(39,187,54,.05)}
 .bell svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .bell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .bell i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#D93025;color:#fff;font-style:normal;font-size:10.5px;font-weight:700;line-height:18px;text-align:center}
-.bellp{position:absolute;right:0;top:48px;width:min(360px,calc(100vw - 24px));max-height:70vh;overflow:auto;border-radius:16px;z-index:30;background:#fff;box-shadow:0 18px 40px -12px rgba(0,0,0,.28);padding:6px}
+.bellp{position:absolute;right:0;top:48px;width:min(360px,calc(100vw - 48px));max-height:70vh;overflow:auto;border-radius:16px;z-index:30;background:#fff;box-shadow:0 18px 40px -12px rgba(0,0,0,.28);padding:6px}
 .bellp .bh{display:flex;align-items:center;justify-content:space-between;padding:8px 10px}
 .bellp .bh button{border:0;background:none;color:var(--brand-d);font:inherit;font-size:12.5px;cursor:pointer}
 .bellp a{display:block;padding:9px 10px;border-radius:10px;text-decoration:none;color:inherit;border-top:1px solid var(--line-2)}
