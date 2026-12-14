@@ -214,6 +214,13 @@ async function companySettings(db) {
   for (const r of await db.list('settings')) out[r.id] = r.value;
   return out;
 }
+/* passwords and API keys never go back to the browser: only "••••" and the last 4 characters */
+function hideSecrets(s, canSettings) {
+  const mailer = require('./lib/mailer');
+  for (const k of mailer.SECRET_KEYS) if (s[k]) s[k] = mailer.mask(s[k]);
+  if (!canSettings && s.mt_api_key) s.mt_api_key = '••••';
+  return s;
+}
 async function glossaryMap(db) {
   const m = {};
   for (const g of await db.list('glossary')) if (g.en) m[g.en.toLowerCase().trim()] = g.ar;
@@ -297,7 +304,7 @@ async function api(ctx) {
     let settings = {}, counts = {};
     if (ctx.company) {
       settings = await companySettings(ctx.db);
-      if (!can('settings') && settings.mt_api_key) settings.mt_api_key = '••••';
+      hideSecrets(settings, can('settings'));
       counts = { items: await ctx.db.count('items'), customers: await ctx.db.count('customers'), docs: await ctx.db.count('docs') };
     }
     return sendJSON(res, {
@@ -409,14 +416,19 @@ async function api(ctx) {
   /* email set-up: is mail configured on this server, and a test message to the support mailbox */
   if (resource === 'mail') {
     need('settings');
-    const cfg = require('./lib/mailer').configured();
-    if (method === 'GET') return sendJSON(res, { configured: !!cfg, via: cfg ? cfg.via : null, from: cfg ? cfg.from : '' });
+    const mailer = require('./lib/mailer');
+    if (method === 'GET') {
+      const S = await companySettings(db);
+      const cfg = mailer.forCompany(S, ctx.company);
+      return sendJSON(res, { configured: !cfg.error, via: cfg.via || null, from: cfg.from || '', problem: cfg.error || '', mode: mailer.mode(S, ctx.company),
+        platform: !!cfg.platform, platform_allowed: !!mailer.platformConfig() && (user.is_platform_admin === '1' || mailer.isHome(ctx.company)) });
+    }
     if (method === 'POST' && id === 'test') {
       const S = await companySettings(db);
-      const mailer = require('./lib/mailer');
       const to = (await body()).to || outreach.supportAddr(S);
       const r = await mailer.send(db, { to, kind: 'test', by: user.name || user.email, fromName: (S.company_en || 'SOP') + ' Support', subject: 'SOP test email · ' + (S.company_en || ''),
-        html: mailer.layout(S, { title: 'Email works', intro: 'This is a test message from SOP. Ticket, quotation and invoice emails will be sent the same way.' }) });
+        html: mailer.layout(S, { title: 'Email works', intro: 'This is a test message from SOP. Ticket, quotation and invoice emails will be sent the same way.' }) },
+        mailer.forCompany(S, ctx.company));
       return sendJSON(res, { status: r.status, error: r.error, to: r.to_addr });
     }
   }
@@ -424,22 +436,27 @@ async function api(ctx) {
   if (resource === 'settings') {
     if (method === 'GET') {
       need('read');
-      const s = await companySettings(db);
-      if (!can('settings') && s.mt_api_key) s.mt_api_key = '••••';
-      return sendJSON(res, s);
+      return sendJSON(res, hideSecrets(await companySettings(db), can('settings')));
     }
     need('settings');
     const b = await body();
+    const mailer = require('./lib/mailer');
+    const before = await companySettings(db);
+    // the provider's mail server is not for subscribers unless a platform administrator says so
+    if (b.mail_server === 'platform' && mailer.mode(before, ctx.company) !== 'platform' && user.is_platform_admin !== '1') {
+      fail(403, 'Only a platform administrator can let a company send through the platform mail server. Set up your own Resend or SMTP account instead.');
+    }
     const changed = [];
     await db.tx(async (t) => {
       for (const [k, v] of Object.entries(b)) {
         if (!/^[a-z][a-z0-9_]{0,60}$/.test(k)) continue;
+        if ((mailer.SECRET_KEYS.includes(k) || k === 'mt_api_key') && mailer.isMasked(v)) continue;   // shown masked, left unchanged
         await t.upsert('settings', { id: k, value: v == null ? '' : String(v) });
         changed.push(k);
       }
     });
     await audit('update', 'settings', '', 'Changed ' + changed.length + ' setting(s)');
-    return sendJSON(res, await companySettings(db));
+    return sendJSON(res, hideSecrets(await companySettings(db), true));
   }
 
   if (resource === 'items') {

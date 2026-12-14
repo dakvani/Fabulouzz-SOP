@@ -45,6 +45,23 @@ server.listen(0, '127.0.0.1', async () => {
     ok(await a.form('/setup', { name: 'Admin', email: 'admin@ops.test', password: 'admin-pass-123', company: 'Ops Test Co' }), 'setup');
     const boot = ok(await a.get('/api/bootstrap'), 'bootstrap');
     const slug = boot.company.slug;
+
+    /* ---------- each company has its own mail server and support mailbox ---------- */
+    const st0 = ok(await a.get('/api/settings'), 'settings');
+    assert.strictEqual(st0.support_email || '', '', 'no other company\'s support mailbox by default');
+    const m0 = ok(await a.get('/api/mail'), 'mail status');
+    assert.strictEqual(m0.configured, false, 'a new company has no mail server');
+    assert.strictEqual(m0.mode, '', 'a subscriber does not inherit the platform mail server');
+    const st1 = ok(await a.post('/api/settings', { support_email: 'support@opsco.test', email: 'info@opsco.test', mail_server: 'resend',
+      mail_from: 'Ops Support <support@opsco.test>', mail_resend_key: 're_test_secret_ABCD' }), 'mail settings');
+    assert.strictEqual(st1.mail_resend_key, '••••ABCD', 'the key is never sent back in full');
+    ok(await a.post('/api/settings', { mail_resend_key: st1.mail_resend_key, mail_server: 'resend' }), 'save again with the masked key');
+    const m1 = ok(await a.get('/api/mail'), 'mail status 2');
+    assert.ok(m1.configured && m1.via === 'resend' && /opsco\.test/.test(m1.from), 'company mail server set: ' + JSON.stringify(m1));
+    assert.strictEqual(ok(await a.get('/api/bootstrap'), 'boot2').settings.mail_resend_key, '••••ABCD', 'masked in bootstrap too');
+    // tests never reach Resend: back to "not set up" so emails are only logged
+    ok(await a.post('/api/settings', { mail_server: '', mail_resend_key: '' }), 'mail off');
+
     const cust = ok(await a.post('/api/customers', { name: 'Gulf Towers Mgmt', phone: '0110000000', email: 'fm@gulftowers.test' }), 'customer');
     const other = ok(await a.post('/api/customers', { name: 'Other Client' }), 'other customer');
 
@@ -173,7 +190,7 @@ server.listen(0, '127.0.0.1', async () => {
     const mails = Array.isArray(ml) ? ml : ml.rows || ml.items || [];
     if (!mails.length) console.log('email log response:', JSON.stringify(ml).slice(0, 400));
     const subj = mails.map(x => x.subject + ' → ' + x.to_addr).join('\n');
-    assert.ok(/\[TK\/\d+\/\d+\] Support ticket: Printer offline.*support@fabulouzz\.com/.test(subj), 'support mailbox gets the ticket');
+    assert.ok(/\[TK\/\d+\/\d+\] Support ticket: Printer offline.*support@opsco\.test/.test(subj), 'support mailbox gets the ticket');
     assert.ok(/Your ticket TK\/\d+\/\d+ has been created.*huda@gulftowers\.test/.test(subj), 'customer gets the reference number');
     assert.ok(/Re: \[TK.*Printer offline.*huda@/.test(subj), 'staff reply emailed to the customer');
     // the quotation request: staff prepare the quotation from the ticket, send it, the customer approves it in the portal

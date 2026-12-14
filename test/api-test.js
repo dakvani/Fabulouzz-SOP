@@ -115,7 +115,8 @@ server.listen(0, '127.0.0.1', async () => {
 
     // settings: an uploaded logo is served per company
     const png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
-    ok(await admin.post('/api/settings', { logo_image: png, doc_title_color: '#123456' }), 'settings');
+    ok(await admin.post('/api/settings', { logo_image: png, doc_title_color: '#123456',
+      support_email: 'support@home.test', mail_server: 'resend', mail_from: 'Home <support@home.test>', mail_resend_key: 're_home_secret_WXYZ' }), 'settings');
     r = await admin.get('/files/logo');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get('content-type'), 'image/png');
     assert.ok((await admin.get('/doc/' + qt.id)).data.toString().includes('/files/logo?v='));
@@ -145,6 +146,11 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(boot.settings.company_en, 'Acme Trading Est.');
     assert.strictEqual(boot.settings.logo_image, '', 'identity (logo) not copied');
     assert.strictEqual(boot.settings.doc_title_color, '#123456', 'branding colours copied');
+    for (const k of ['support_email', 'mail_server', 'mail_from', 'mail_resend_key']) assert.strictEqual(boot.settings[k] || '', '', k + ' (own mail account) not copied');
+    const am = ok(await owner.get('/api/mail'), 'acme mail');
+    assert.ok(!am.configured && am.mode === '' && !am.platform_allowed, 'a subscriber has no mail server until it sets its own: ' + JSON.stringify(am));
+    assert.strictEqual((await owner.post('/api/settings', { mail_server: 'platform' })).status, 403, 'only a platform admin can grant the platform mail server');
+    ok(await admin.post('/api/settings', { mail_server: '', mail_resend_key: '' }), 'home mail off again');
     assert.strictEqual(ok(await owner.get('/api/docs'), 'acme docs').length, 0, 'documents are isolated');
     assert.strictEqual((await owner.post('/api/session/company', { company_id: fabId })).status, 403, 'no access to Fabulouzz');
     assert.strictEqual((await owner.get('/doc/' + qt.id)).status, 404, 'cannot print another company\'s document');

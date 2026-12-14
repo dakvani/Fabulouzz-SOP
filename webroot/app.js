@@ -883,8 +883,10 @@ async function viewGlossary(m) {
 /* ===================== settings ===================== */
 async function viewSettings(m) {
   const s = await api('settings'); S.settings = s;
-  const f = (id, label, cls) => `<div><label>${label}</label>
-    <input id="s_${id}" class="${cls || ''}" value="${esc(s[id] || '')}"></div>`;
+  const f = (id, label, cls, ph) => `<div><label>${label}</label>
+    <input id="s_${id}" class="${cls || ''}" value="${esc(s[id] || '')}" autocomplete="off"${ph ? ` placeholder="${esc(ph)}"` : ''}></div>`;
+  const pw = (id, label, ph) => `<div><label>${label}</label>
+    <input id="s_${id}" type="password" value="${esc(s[id] || '')}" autocomplete="new-password" placeholder="${esc(ph || '')}"></div>`;
   const color = (id, label, def) => `<div><label>${label}</label>
     <input type="color" id="s_${id}" value="${esc(/^#[0-9a-f]{6}$/i.test(s[id] || '') ? s[id] : def)}"></div>`;
   m.innerHTML = `
@@ -925,10 +927,27 @@ async function viewSettings(m) {
       Staff replies, resolved tickets, and quotations or invoices you issue (status <b>sent</b>) are emailed to the customer and shown under the bell in their portal.
       When a customer approves, rejects, holds or asks to revise a quotation, the support mailbox and the bell here are told. Every email is kept in Company → Email log.</p>
       <div class="grid g3">
-        ${f('support_email', 'Support mailbox (receives tickets and replies)')}
+        ${f('support_email', 'Support mailbox (receives tickets and replies)', '', s.email ? 'empty = ' + s.email : 'e.g. support@yourcompany.com')}
         <div><label>Send emails</label><select id="s_mail_notify"><option value="1" ${s.mail_notify !== '0' ? 'selected' : ''}>On</option><option value="0" ${s.mail_notify === '0' ? 'selected' : ''}>Off (portal notifications only)</option></select></div>
-        <div><label>Mail server</label><div id="mailst" class="hint" style="margin:8px 0 0">Checking…</div></div>
+        <div><label>Status</label><div id="mailst" class="hint" style="margin:8px 0 0">Checking…</div></div>
       </div>
+      <h3 style="margin:16px 0 4px;font-size:14px">This company's mail server</h3>
+      <div class="hint" style="margin-top:0">Emails leave from this company's own account and sender address. Nothing is shared with other companies on SOP.</div>
+      <div class="grid g3" style="margin-top:8px">
+        <div><label>Send through</label><select id="s_mail_server">
+          <option value="">Not set up (emails are only logged)</option>
+          <option value="resend">Resend (API key)</option>
+          <option value="smtp">SMTP (Microsoft 365, Google Workspace, your host…)</option>
+          <option value="platform" id="mailplat" hidden>Platform mail server (SOP provider)</option>
+        </select></div>
+        ${f('mail_from', 'Sender', '', (s.company_en || 'Company') + ' Support <support@yourcompany.com>')}
+      </div>
+      <div class="grid g3 mailgrp" data-m="resend" style="margin-top:8px">${pw('mail_resend_key', 'Resend API key', 're_…')}
+        <div class="hint" style="align-self:end">The sender's domain must be verified in your Resend account.</div></div>
+      <div class="grid g3 mailgrp" data-m="smtp" style="margin-top:8px">
+        ${f('mail_smtp_host', 'SMTP server', '', 'smtp.office365.com')}${f('mail_smtp_port', 'Port (587 STARTTLS / 465 TLS)', '', '587')}
+        ${f('mail_smtp_user', 'User name')}${pw('mail_smtp_pass', 'Password / app password')}</div>
+      <div class="hint">Keys and passwords are stored in this company's own database and never shown again in full. Save settings, then send a test.</div>
       <div class="row" style="margin-top:10px"><button class="btn alt sm" id="mailtest" data-icon="mail">Send a test email to the support mailbox</button></div>
     </div>
 
@@ -1010,10 +1029,17 @@ async function viewSettings(m) {
   imgSlot('sblfile', 'sblclear', 'sbl', 'No bank logo', 420, v => img.bank_logo = v);
   imgSlot('sqrfile', 'sqrclear', 'sqr', 'No default set', 600, v => img.qr_default_image = v);
 
-  api('mail').then(r => {
-    $('#mailst').innerHTML = r.configured ? `<b style="color:var(--brand-d)">Set up</b> · ${esc(r.via === 'smtp' ? 'SMTP' : 'Resend')}${r.from ? ' · from ' + esc(r.from) : ''}`
-      : '<b style="color:var(--red)">Not set up</b> · add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM (or RESEND_API_KEY and MAIL_FROM) to the server environment. Until then emails are only logged.';
+  const mailGroups = () => $$('.mailgrp').forEach(g => { g.hidden = g.dataset.m !== $('#s_mail_server').value; });
+  $('#s_mail_server').onchange = mailGroups;
+  const mailStatus = () => api('mail').then(r => {
+    if (r.platform_allowed || r.mode === 'platform') $('#mailplat').hidden = false;
+    $('#s_mail_server').value = r.mode || ''; mailGroups();
+    $('#mailst').innerHTML = r.configured ? `<b style="color:var(--brand-d)">Set up</b> · ${esc(r.platform ? 'platform server' : r.via === 'smtp' ? 'SMTP' : 'Resend')}${r.from ? ' · from ' + esc(r.from) : ''}`
+      : '<b style="color:var(--red)">Not set up</b> · ' + esc(r.problem || 'choose how this company sends email below.');
   }).catch(() => { $('#mailst').textContent = 'Unknown'; });
+  if (s.mail_server === 'platform') $('#mailplat').hidden = false;
+  $('#s_mail_server').value = s.mail_server || '';
+  mailGroups(); mailStatus();
   $('#mailtest').onclick = async () => {
     try {
       const r = await post('mail/test', { to: $('#s_support_email').value });
@@ -1037,6 +1063,8 @@ async function viewSettings(m) {
     try {
       S.settings = await post('settings', body);
       toast('Settings saved');
+      ['mail_resend_key', 'mail_smtp_pass'].forEach(k => { $('#s_' + k).value = S.settings[k] || ''; });
+      mailStatus();
     } catch (e) { toast(e.message, true); }
   };
 }
